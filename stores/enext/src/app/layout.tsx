@@ -5,6 +5,7 @@ import StoreProvider from '@/lib/redux/StoreProvider';
 import SiteLayout from '@/components/layout/SiteLayout';
 import JsonLd from '@/components/seo/JsonLd';
 import { siteJsonLd } from '@/lib/seo/jsonld';
+import InfoLinksAd  from '@/components/infolinks/InfoLinksAd';
 import { DEFAULT_OG_IMAGE, SITE_DESCRIPTION, SITE_NAME, SITE_TAGLINE, SITE_URL } from '@/lib/seo/site';
 
 import '../assets/css/bootstrap.min.css';
@@ -77,7 +78,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <StoreProvider>
           <SiteLayout>{children}</SiteLayout>
         </StoreProvider>
-
+        <InfoLinksAd pid={3450067} wsid={0} />
             </body>
             </html>
         </>
