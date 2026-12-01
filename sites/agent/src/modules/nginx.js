@@ -35,6 +35,25 @@ export default function register(FEAR) {
     let lastEvent = null;
     let cache = null;        // last { status, trend }: repainted instantly when the view is reopened
     let pendingCheck = false; // set by the palette before the view exists
+      let ro = null;
+      let lastTrend = [];
+      let lastCounts = [0, 0];
+
+      const finite = (v) => Number.isFinite(v);
+
+      const redraw = () => {
+          if (!mounted || !line || !ring) return;
+          // Let the charts re-measure their canvas, then repaint from the last good data.
+          if (typeof line.resize === 'function') line.resize();
+          if (typeof ring.resize === 'function') ring.resize();
+          if (lastTrend.length >= 2) {
+              line.setData(
+                  fillGaps(lastTrend.map((x) => (finite(x.avgMs) ? x.avgMs : null))),
+                  lastTrend.map((x) => hhmm(x.time))
+              );
+          }
+          ring.set(lastCounts[0], Math.max(lastCounts[1], 1));
+      };
 
     const toast = (type, text) => sb.emit('toast', { type, text }).catch(() => {});
     const r = (name) => view.el.find(`[data-r="${name}"]`);
@@ -115,15 +134,18 @@ export default function register(FEAR) {
       }));
     };
 
-    const spark = (series) => {
-      const vals = fillGaps(series);
-      if (vals.length < 2) return '';
-      const max = Math.max.apply(null, vals) || 1;
-      const min = Math.min.apply(null, vals);
-      const span = max - min || 1;
-      const pts = vals.map((v, i) => `${((i / (vals.length - 1)) * 100).toFixed(1)},${(28 - ((v - min) / span) * 26).toFixed(1)}`).join(' ');
-      return `<svg class="ng-spark" viewBox="0 0 100 30" preserveAspectRatio="none"><polyline pathLength="1" vector-effect="non-scaling-stroke" points="${pts}"/></svg>`;
-    };
+      const spark = (series) => {
+          const vals = fillGaps(series);
+          if (vals.length < 2) return '';
+          const max = Math.max.apply(null, vals) || 1;
+          const min = Math.min.apply(null, vals);
+          const span = max - min || 1;
+          const pts = vals.map((v, i) => `${((i / (vals.length - 1)) * 100).toFixed(1)},${(28 - ((v - min) / span) * 26).toFixed(1)}`).join(' ');
+          return `<svg class="ng-spark" viewBox="0 0 100 30" preserveAspectRatio="none" fill="none">
+    <polyline pathLength="1" vector-effect="non-scaling-stroke" points="${pts}"
+      fill="none" stroke="${GREEN}" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+  </svg>`;
+      };
 
     // Cards are only rewritten when their signature changes, so unchanged sparklines don't re-animate every poll.
     const renderHosts = (hosts, trend) => {
@@ -178,13 +200,21 @@ export default function register(FEAR) {
       const avg = avgs.length ? Math.round(avgs.reduce((a, b) => a + b, 0) / avgs.length) : 0;
 
       const t = (n) => view.el.find(`[data-t="${n}"]`);
-      countTo(t('hosts'), hosts.length); countTo(t('up'), up); countTo(t('down'), hosts.length - up);
-      countTo(t('certs'), expiring); countTo(t('avg'), avg, 'ms');
-      ring.set(up, hosts.length);
+      countTo(t('hosts'), hosts.length); countTo(t('up'), up); countTo(
+          t('down'), hosts.length - up);
+        countTo(t('certs'), expiring); countTo(t('avg'), avg, 'ms');
+        lastCounts = [up, hosts.length];
+        lastTrend = trend;
+        ring.set(up, Math.max(hosts.length, 1));   // never divide by 0
 
-      const hasTrend = trend.length >= 2;
-      r('lineEmpty').css('display', hasTrend ? 'none' : 'flex');
-      if (hasTrend) line.setData(trend.map((x) => x.avgMs), trend.map((x) => hhmm(x.time)));
+        const hasTrend = trend.length >= 2;
+        r('lineEmpty').css('display', hasTrend ? 'none' : 'flex');
+        if (hasTrend) {
+            line.setData(
+                fillGaps(trend.map((x) => (finite(x.avgMs) ? x.avgMs : null))),
+                trend.map((x) => hhmm(x.time))
+            );
+        }
 
       renderCerts(hosts);
       renderHosts(hosts, trend);
@@ -242,11 +272,16 @@ export default function register(FEAR) {
     const mount = () => {
       view = sb.View({ el: '#view-nginx', template, events });
       mounted = true;
-      return view.render({}).then(() => {
-        line = new LineChart(r('line')[0]);
-        ring = new Ring(r('ring')[0]);
-        if (cache) render(cache.status, cache.trend);
-        refresh();
+        return view.render({}).then(() => new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(res)))).then(() => {
+            if (!mounted) return;
+            line = new LineChart(r('line')[0]);
+            ring = new Ring(r('ring')[0]);
+
+            ro = new ResizeObserver(() => requestAnimationFrame(redraw));
+            view.el.find('.ng-plot').each(function () { ro.observe(this); });
+
+            if (cache) render(cache.status, cache.trend);
+            refresh();
         poll = sb.interval(() => (document.hidden ? null : refresh()), POLL_MS);
         poll.promise.catch(() => {});
         if (pendingCheck) { pendingCheck = false; action(view.el.find('[data-a="check"]')); }
@@ -258,7 +293,8 @@ export default function register(FEAR) {
       mounted = false;
       if (poll) poll.stop();
       if (line) line.destroy();
-      if (ring) ring.destroy();
+        if (ring) ring.destroy();
+        if (ro) ro.disconnect(); ro = null;
       line = null; ring = null; poll = null;
       view.destroy();
     };

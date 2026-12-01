@@ -300,3 +300,15 @@ select { width: auto; cursor: pointer; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
+
+
+.ng-host {
+    display: inline-block;
+    float: left;
+    width: 200px;
+    padding: 20px;
+    border: 1px solid var(--green);
+    height: 200px;
+    margin: 10px;
+    border-radius: 10px;
+}
