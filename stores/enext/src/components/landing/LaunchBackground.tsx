@@ -4,22 +4,6 @@ import { useEffect, useRef } from 'react';
 
 /**
  * Animated halftone background for /launch.
- *
- * WHY THIS WAS REBUILT
- * The first version used `position: fixed` + `clip-path` on <main>. That only
- * works when no ancestor has a transform/filter/will-change/contain, and the
- * site's layout wrappers are free to have one — in which case a "fixed" canvas
- * silently becomes absolute to that ancestor and gets stretched or misplaced.
- *
- * This version has no dependency on fixed/sticky positioning:
- *   - <div class="ln-bg"> is absolutely positioned to cover the page area.
- *   - The canvas is only ever one viewport tall. On scroll we translate it so
- *     it always sits under the visible part of the page (clamped to the page
- *     bounds), so the field never paints outside <main> and never gets scaled.
- *   - A ResizeObserver re-measures when content loads and the page grows.
- *
- * Cost control: capped DPR, ~30fps, paused when the tab is hidden or the page
- * area is off screen. Visitors who prefer reduced motion get one still frame.
  */
 
 const STOPS: [number, number, number][] = [

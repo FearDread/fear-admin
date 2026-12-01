@@ -8,13 +8,12 @@ import { launchStyles } from '@/components/landing/styles';
 
 /**
  * /launch — one-page sales landing page for the FEAR Launch service.
+ * Layout follows the About page (hero, marquee band, story, stats, offer
+ * tiles, promise-style pricing, icon cards, team-style quotes, red CTA).
  *
- * SEO notes:
- *  - Server component; only the contact form and the background canvas are
- *    client islands, so crawlers get complete HTML on first byte.
- *  - `force-static`: fixed copy is built once and served from the CDN.
- *  - One <h1>, logical h2/h3 outline, canonical, Open Graph/Twitter cards and
- *    JSON-LD (Service + FAQPage). The marquee band is aria-hidden decoration.
+ * SEO: server component (only the form and background canvas are client
+ * islands), force-static, one <h1>, canonical + Open Graph + Twitter, and
+ * JSON-LD (Service + FAQPage).
  */
 export const dynamic = 'force-static';
 
@@ -52,15 +51,14 @@ export const metadata: Metadata = {
   robots: { index: true, follow: true },
 };
 
-type Accent = CSSProperties & { '--c'?: string; '--i'?: number };
-const accent = (c: string): Accent => ({ '--c': c });
+type Vars = CSSProperties & { '--o'?: string; '--a'?: string; '--q'?: string; '--i'?: number };
 
 const FEATURES = [
-  { icon: '🛍️', t: 'Custom storefront', d: 'Fast, mobile-friendly product and shop pages, rendered on the server so Google can read every product.', c: T.red },
-  { icon: '🔒', t: 'Secure checkout', d: 'Stripe and PayPal payments, cart, order management and customer accounts.', c: T.orange },
-  { icon: '🖥️', t: 'Hosting and security', d: 'Your own domain, SSL, reverse proxy configuration and server hardening.', c: T.teal },
-  { icon: '🔎', t: 'SEO foundation', d: 'Unique meta tags, social previews, a sitemap and indexed product pages.', c: T.red },
-  { icon: '🎓', t: 'Training', d: 'A walkthrough so you can add products and manage orders yourself.', c: T.orange },
+  { icon: '🛍️', t: 'Custom Storefront', sub: 'Mobile friendly · SEO ready', d: 'Fast, mobile-friendly product and shop pages, rendered on the server so Google can read every product.', c: T.red },
+  { icon: '🔒', t: 'Secure Checkout', sub: 'Stripe · PayPal', d: 'Stripe and PayPal payments, cart, order management and customer accounts.', c: T.orange },
+  { icon: '🖥️', t: 'Hosting & Security', sub: 'Domain · SSL · Hardening', d: 'Your own domain, SSL, reverse proxy configuration and server hardening.', c: T.teal },
+  { icon: '🔎', t: 'SEO Foundation', sub: 'Meta · Sitemap · Previews', d: 'Unique meta tags, social previews, a sitemap and indexed product pages.', c: T.red },
+  { icon: '🎓', t: 'Training', sub: 'Hands-on walkthrough', d: 'A walkthrough so you can add products and manage orders yourself.', c: T.orange },
 ];
 
 const PLAN_ROWS: { label: string; launch: boolean; plus: boolean }[] = [
@@ -75,20 +73,35 @@ const PLAN_ROWS: { label: string; launch: boolean; plus: boolean }[] = [
 const LAUNCH_ITEMS = PLAN_ROWS.filter((r) => r.launch);
 const PLUS_EXTRAS = PLAN_ROWS.filter((r) => !r.launch && r.plus);
 
+const STATS = [
+  { v: '14', l: 'Days To Launch', n: 'Discovery call to live' },
+  { v: '$1,500', l: 'Setup, One Time', n: 'Launch plan, starting price' },
+  { v: '$99', l: 'Care Plan / Month', n: 'Hosting, SSL, monitoring' },
+  { v: '1', l: 'Developer', n: 'No handoffs' },
+];
+
 const STEPS = [
-  { day: 'Day 1', t: 'Discovery call', d: 'We map your products, payments and goals.', c: T.red },
-  { day: 'Days 2–10', t: 'Build', d: 'I set up and configure your storefront, checkout and hosting.', c: T.orange },
-  { day: 'Days 11–13', t: 'Review', d: 'You test it. I fix what you find.', c: T.teal },
-  { day: 'Day 14', t: 'Launch', d: 'You go live, and I stay on to keep it running under your care plan.', c: T.red },
+  { icon: '📞', day: 'Day 1', t: 'Discovery Call', d: 'We map your products, payments and goals.', c: T.red },
+  { icon: '🛠️', day: 'Days 2–10', t: 'Build', d: 'I set up and configure your storefront, checkout and hosting.', c: T.orange },
+  { icon: '🧪', day: 'Days 11–13', t: 'Review', d: 'You test it. I fix what you find.', c: T.teal },
+  { icon: '🚀', day: 'Day 14', t: 'Launch', d: 'You go live, and I stay on to keep it running under your care plan.', c: T.red },
 ];
 
 const WHY = [
   { t: 'One person, start to finish', d: 'You talk to the person doing the work, with no handoffs.', c: T.red },
   { t: 'Proven in production', d: 'The same platform runs my own storefront, efear.shop.', c: T.orange },
-  { t: 'Real infrastructure experience', d: 'Linux administration, AWS, networking and DevOps behind every build.', c: T.teal },
+  { t: 'Fixed scope, no surprises', d: 'One setup price and one monthly price.', c: T.teal },
 ];
 
-const MARQUEE = ['Storefront', 'Stripe', 'PayPal', 'Hosting', 'SSL', 'SEO', 'Monitoring', 'Care plan', 'Live in 14 days'];
+const FACTS = [
+  { i: '🐧', l: 'Linux admin' },
+  { i: '☁️', l: 'AWS' },
+  { i: '🔌', l: 'Networking' },
+  { i: '⚙️', l: 'DevOps' },
+];
+
+const MARQUEE = ['Storefront', 'Stripe', 'PayPal', 'Hosting', 'SSL', 'SEO', 'Monitoring', 'Care Plan', 'Live In 14 Days'];
+const BUILT_ON = ['Next.js', 'Stripe', 'PayPal', 'Linux', 'AWS', 'nginx'];
 
 const FAQ = [
   {
@@ -175,56 +188,42 @@ const jsonLd = {
 export default function LaunchPage() {
   return (
     <>
-    <style>{ launchStyles } </style>
+      {/* dangerouslySetInnerHTML so React never HTML-escapes CSS combinators. */}
+      <style dangerouslySetInnerHTML={{ __html: launchStyles }} />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }}
+      />
+
       <main className="ln">
         <LaunchBackground />
-        <div className="ln-fx" aria-hidden="true" />
 
         <div className="ln-content">
           {/* ── Hero ── */}
           <section className="ln-hero" aria-labelledby="ln-h1">
+            <div className="ln-halftone" />
             <div className="ln-stripe" />
             <span className="ln-ghost" aria-hidden="true">LAUNCH</span>
-            <div className="ln-wrap">
-              <nav className="ln-crumb ln-rise" style={{ '--i': 0 } as Accent} aria-label="Breadcrumb">
+            <div className="ln-c">
+              <nav className="ln-crumb ln-rise" style={{ '--i': 0 } as Vars} aria-label="Breadcrumb">
                 <Link href="/">Home</Link>
                 <i aria-hidden="true">✦</i>
                 <span>FEAR Launch</span>
               </nav>
-              <span className="ln-eyebrow ln-rise" style={{ '--i': 1 } as Accent}>Online store setup</span>
-              <h1 id="ln-h1" className="ln-rise" style={{ '--i': 2 } as Accent}>
-                Your online shop, live in <span>2 weeks.</span>
+              <span className="ln-eyebrow ln-rise" style={{ '--i': 1 } as Vars}>Online store setup</span>
+              <h1 id="ln-h1" className="ln-h1 ln-rise" style={{ '--i': 2 } as Vars}>
+                Your Shop<br />Live In <span>2 Weeks.</span>
               </h1>
-              <p className="ln-lede ln-rise" style={{ '--i': 3 } as Accent}>
+              <p className="ln-lede ln-rise" style={{ '--i': 3 } as Vars}>
                 A complete storefront with secure checkout, hosting and search visibility, built by
                 one developer on the same platform that runs efear.shop.
               </p>
-              <div className="ln-cta-row ln-rise" style={{ '--i': 4 } as Accent}>
-                <a href="#book" className="ln-btn ln-btn-primary">Book a free 20-minute call</a>
-                <a href="#pricing" className="ln-btn">See pricing</a>
+              <div className="ln-actions ln-rise" style={{ '--i': 4 } as Vars}>
+                <a href="#book" className="ln-btn-primary">Book a free call</a>
+                <a href="#pricing" className="ln-btn-ghost">See pricing ↓</a>
               </div>
             </div>
           </section>
-
-          {/* ── Info bar ── */}
-          <div className="ln-infobar">
-            <div className="ln-wrap">
-              {[
-                { i: '📅', l: 'Live in', v: '14 days' },
-                { i: '💳', l: 'Setup from', v: '$1,500' },
-                { i: '🛡️', l: 'Care plan from', v: '$99 / mo' },
-                { i: '👤', l: 'Built by', v: 'One developer' },
-              ].map((x) => (
-                <div className="ln-info" key={x.l}>
-                  <span className="ln-icon" aria-hidden="true">{x.i}</span>
-                  <div>
-                    <span className="ln-info-label">{x.l}</span>
-                    <span className="ln-info-val">{x.v}</span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
 
           {/* ── Marquee (decorative) ── */}
           <div className="ln-marquee" aria-hidden="true">
@@ -236,56 +235,102 @@ export default function LaunchPage() {
           </div>
 
           {/* ── Problem ── */}
-          <section className="ln-sec" aria-labelledby="ln-problem">
-            <div className="ln-wrap ln-problem">
-              <div>
-                <div className="ln-sechead"><h2 id="ln-problem">Selling online breaks at the worst moment</h2></div>
-                <p>
-                  Most small businesses know they need to sell online but lack the time, budget or
-                  technical help to do it. Template builders are limited, agencies are expensive, and
-                  DIY setups fail when it matters.
-                </p>
+          <section className="ln-origin" aria-labelledby="ln-problem">
+            <div className="ln-c ln-origin-grid">
+              <div className="ln-origin-art">
+                <div className="ln-origin-card ln-clip">
+                  <ul>
+                    <li>Certificates expire and browsers warn customers away.</li>
+                    <li>Checkouts fail and carts are abandoned.</li>
+                    <li>Product pages never get found by Google.</li>
+                  </ul>
+                  <div className="ln-origin-cap">DIY breaks when customers show up</div>
+                </div>
+                <div className="ln-badge" aria-hidden="true">
+                  <b>14</b>
+                  <span>Days to live</span>
+                </div>
               </div>
-              <ul className="ln-fails">
-                <li>Certificates expire and browsers warn customers away.</li>
-                <li>Checkouts fail and carts are abandoned.</li>
-                <li>Product pages never get found by Google.</li>
-              </ul>
+
+              <div>
+                <span className="ln-eyebrow">The problem</span>
+                <h2 id="ln-problem" className="ln-title">
+                  Selling Online Breaks <span>At The Worst Moment</span>
+                </h2>
+                <p className="ln-body">
+                  Most small businesses know they need to sell online but don&apos;t have the time,
+                  budget or technical help to do it.
+                </p>
+                <p className="ln-body">
+                  Template site builders are limited, agencies are expensive, and DIY setups break when
+                  it matters: expired certificates, failed checkouts, pages Google never finds.
+                </p>
+                <div className="ln-pull">
+                  Fixed scope, no surprises. One setup price and one monthly price.
+                </div>
+                <a href="#pricing" className="ln-btn-primary">See the pricing</a>
+              </div>
+            </div>
+          </section>
+
+          {/* ── Stats ── */}
+          <section className="ln-stats" aria-label="FEAR Launch at a glance">
+            <div className="ln-c">
+              <div className="ln-stats-grid">
+                {STATS.map((s) => (
+                  <div className="ln-stat" key={s.l}>
+                    <b>{s.v}</b>
+                    <strong>{s.l}</strong>
+                    <span>{s.n}</span>
+                  </div>
+                ))}
+              </div>
             </div>
           </section>
 
           {/* ── What you get ── */}
           <section className="ln-sec" aria-labelledby="ln-get">
-            <div className="ln-wrap">
-              <div className="ln-sechead"><h2 id="ln-get">What you get</h2></div>
-              <p className="ln-intro">
-                A tailored storefront on the same stack that powers efear.shop, set up, secured and
-                handed over ready to sell.
-              </p>
-              <div className="ln-grid">
+            <div className="ln-c">
+              <div className="ln-center" style={{ marginBottom: '4rem' }}>
+                <span className="ln-eyebrow">What you get</span>
+                <h2 id="ln-get" className="ln-title">Everything <span>Included</span></h2>
+                <p className="ln-body" style={{ maxWidth: 520, margin: '0 auto' }}>
+                  A tailored storefront on the same stack that powers efear.shop, set up, secured and
+                  handed over ready to sell.
+                </p>
+              </div>
+              <div className="ln-offers">
                 {FEATURES.map((f) => (
-                  <article className="ln-card" key={f.t} style={accent(f.c)}>
-                    <span className="ln-icon" aria-hidden="true">{f.icon}</span>
+                  <article className="ln-tile" key={f.t} style={{ '--o': f.c } as Vars}>
+                    <span className="ln-tile-icon" aria-hidden="true">{f.icon}</span>
+                    <span className="ln-tile-sub">{f.sub}</span>
                     <h3>{f.t}</h3>
                     <p>{f.d}</p>
+                    <div className="ln-tile-foot">
+                      <a href="#pricing" className="ln-tile-link">See pricing →</a>
+                    </div>
                   </article>
                 ))}
-                <article className="ln-card ln-card-cta">
-                  <div>
-                    <h3>Ready to sell?</h3>
-                    <p>Bring a list of what you sell. I&apos;ll tell you what it takes to get you live.</p>
-                  </div>
-                  <a href="#book" className="ln-btn">Book a call</a>
+                <article className="ln-tile ln-tile-cta">
+                  <span className="ln-tile-icon" aria-hidden="true">📣</span>
+                  <span className="ln-tile-sub">Next step</span>
+                  <h3>Ready To Sell?</h3>
+                  <p>Bring a list of what you sell and I&apos;ll tell you what it takes to get you live.</p>
+                  <a href="#book" className="ln-btn-ghost">Book a call</a>
                 </article>
               </div>
             </div>
           </section>
 
           {/* ── Pricing ── */}
-          <section className="ln-sec" id="pricing" aria-labelledby="ln-price">
-            <div className="ln-wrap">
-              <div className="ln-sechead"><h2 id="ln-price">One setup price. One monthly price.</h2></div>
-              <p className="ln-intro">Fixed scope, no surprises.</p>
+          <section className="ln-sec ln-price-sec" id="pricing" aria-labelledby="ln-price">
+            <div className="ln-halftone" />
+            <div className="ln-c ln-price-grid">
+              <div>
+                <span className="ln-eyebrow">Pricing</span>
+                <h2 id="ln-price" className="ln-title">One Setup Price. <span>One Monthly Price.</span></h2>
+                <p className="ln-body">Fixed scope, no surprises. Pick a plan and the care plan keeps it running after launch.</p>
+              </div>
               <div className="ln-plans">
                 <article className="ln-plan">
                   <h3>Launch</h3>
@@ -305,18 +350,28 @@ export default function LaunchPage() {
                   </ul>
                 </article>
               </div>
-              <p className="ln-note">Starting prices. Final quote depends on catalog size and integrations.</p>
             </div>
           </section>
 
+          <div className="ln-notice">
+            <div className="ln-c">
+              <b>ⓘ Note</b>
+              <p>Starting prices. Final quote depends on catalog size and integrations.</p>
+            </div>
+          </div>
+
           {/* ── Process ── */}
           <section className="ln-sec" aria-labelledby="ln-how">
-            <div className="ln-wrap">
-              <div className="ln-sechead"><h2 id="ln-how">How it works</h2></div>
+            <div className="ln-c">
+              <div className="ln-center" style={{ marginBottom: '3.5rem' }}>
+                <span className="ln-eyebrow">The timeline</span>
+                <h2 id="ln-how" className="ln-title">How It <span>Works</span></h2>
+              </div>
               <ol className="ln-steps">
                 {STEPS.map((s) => (
-                  <li className="ln-step" key={s.t} style={accent(s.c)}>
-                    <span className="ln-day">{s.day}</span>
+                  <li className="ln-step" key={s.t} style={{ '--a': s.c } as Vars}>
+                    <div className="ln-step-circle" aria-hidden="true">{s.icon}</div>
+                    <span className="ln-step-day">{s.day}</span>
                     <h3>{s.t}</h3>
                     <p>{s.d}</p>
                   </li>
@@ -326,12 +381,28 @@ export default function LaunchPage() {
           </section>
 
           {/* ── Why FEAR ── */}
-          <section className="ln-sec" aria-labelledby="ln-why">
-            <div className="ln-wrap">
-              <div className="ln-sechead"><h2 id="ln-why">Why FEAR</h2></div>
+          <section className="ln-sec ln-why" aria-labelledby="ln-why">
+            <div className="ln-halftone" />
+            <div className="ln-c ln-why-grid">
+              <div>
+                <span className="ln-eyebrow">The person behind it</span>
+                <h2 id="ln-why" className="ln-title">Why <span>FEAR</span></h2>
+                <p className="ln-body">
+                  Garrett Haptonstall built and runs efear.shop, the storefront this service is based
+                  on. Real infrastructure experience sits behind every build.
+                </p>
+                <div className="ln-facts">
+                  {FACTS.map((f) => (
+                    <div className="ln-fact" key={f.l}>
+                      <span aria-hidden="true">{f.i}</span>
+                      <b>{f.l}</b>
+                    </div>
+                  ))}
+                </div>
+              </div>
               <div className="ln-quotes">
                 {WHY.map((w) => (
-                  <article className="ln-quote" key={w.t} style={accent(w.c)}>
+                  <article className="ln-quote" key={w.t} style={{ '--q': w.c } as Vars}>
                     <h3>{w.t}</h3>
                     <p>{w.d}</p>
                   </article>
@@ -341,9 +412,10 @@ export default function LaunchPage() {
           </section>
 
           {/* ── FAQ ── */}
-          <section className="ln-sec" aria-labelledby="ln-faq">
-            <div className="ln-wrap">
-              <div className="ln-sechead"><h2 id="ln-faq">Questions</h2></div>
+          <section className="ln-sec ln-faq" aria-labelledby="ln-faq">
+            <div className="ln-c">
+              <span className="ln-eyebrow">Before you book</span>
+              <h2 id="ln-faq" className="ln-title">Common <span>Questions</span></h2>
               <div className="ln-faq-list">
                 {FAQ.map((f) => (
                   <details key={f.q}>
@@ -355,13 +427,27 @@ export default function LaunchPage() {
             </div>
           </section>
 
+          {/* ── Built on ── */}
+          <section className="ln-brands" aria-label="Technology">
+            <div className="ln-c">
+              <p className="ln-brands-label">Built on</p>
+              <div className="ln-chips">
+                {BUILT_ON.map((b) => <div className="ln-chip" key={b}>{b}</div>)}
+              </div>
+            </div>
+          </section>
+
           {/* ── Book ── */}
-          <section className="ln-book" id="book" aria-labelledby="ln-book-h">
+          <section className="ln-cta" id="book" aria-labelledby="ln-book-h">
+            <div className="ln-halftone" />
             <span className="ln-ghost" aria-hidden="true">BOOK</span>
-            <div className="ln-wrap ln-book-grid">
+            <div className="ln-c ln-cta-grid">
               <div>
-                <h2 id="ln-book-h">Book a free 20-minute discovery call</h2>
-                <p>Bring a list of what you sell and I&apos;ll tell you what it takes to get you live.</p>
+                <span className="ln-cta-kicker">Free · 20 minutes</span>
+                <h2 id="ln-book-h">Book Your Discovery Call</h2>
+                <p className="ln-sub">
+                  Bring a list of what you sell and I&apos;ll tell you what it takes to get you live.
+                </p>
                 <div className="ln-direct">
                   <a href={`mailto:${EMAIL}`}>{EMAIL}</a>
                   <a href={`tel:${PHONE_TEL}`}>{PHONE_DISPLAY}</a>
