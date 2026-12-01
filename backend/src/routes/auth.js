@@ -2,7 +2,6 @@ const Auth = require("../controllers/auth");
 const Password = require('../controllers/auth/password');
 const GA = require('../libs/google');
 
-
 module.exports = (fear) => {
     const router = fear.createRouter();
     const handler = fear.getHandler();
