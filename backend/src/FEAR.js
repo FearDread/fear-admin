@@ -30,6 +30,7 @@ _________________________
         this.app = express();
         this.Router = express.Router;
         this.server = null;
+        this.limiter = null;
         this.registeredRouters = [];
         this.excludedRoutes = []; // names actually skipped, filled in by setupRoutes()
         this.env = null;
@@ -54,6 +55,7 @@ _________________________
         this.setupEnvironment();
         this.setupDependencies();
         this.setupSSR();
+        this.setupRateLimiter();
 
         if ((config && config.ADD_PAYMENTS) || this.env.ADD_PAYMENTS === 'true') this.setupProcessors();
 
@@ -119,7 +121,14 @@ _________________________
         getExcludedRoutes() {
             return [...this.excludedRoutes];
         },
+        getRateLimiter() {
+            return this.limiter;
+        },
 
+        setupRateLimiter() {
+            const RateLimiter = require("./libs/limiter");
+            this.limiter = new RateLimiter(this);
+        },
         setupEnvironment() {
             const envResult = require("dotenv").config({ path: ".env" });
             const parsed = (envResult && !envResult.error && envResult.parsed) || {};
@@ -228,7 +237,10 @@ _________________________
             if (this.env.TRUST_PROXY) {
                 this.app.set('trust proxy', /^\d+$/.test(this.env.TRUST_PROXY) ? Number(this.env.TRUST_PROXY) : this.env.TRUST_PROXY);
             }
-            this.app.set('fear', this); // controllers reach signal/env/vchatAuth via req.app.get('fear')
+            // Add rate limiter middleware
+            this.limiter.attach(this.app, DEFAULT_ROUTE_PATH);
+            // controllers reach signal/env/vchatAuth via req.app.get('fear')
+            this.app.set('fear', this); 
             this.app.use(express.json({ limit: DEFAULT_JSON_LIMIT }));
             this.app.use(express.urlencoded({ extended: true }));
 
