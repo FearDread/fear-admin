@@ -11,7 +11,6 @@ import { DEFAULT_OG_IMAGE, SITE_DESCRIPTION, SITE_NAME, SITE_TAGLINE, SITE_URL }
 import '../assets/css/bootstrap.min.css';
 import '../assets/css/app.css';
 import '../assets/css/efear.css';
-import '../assets/css/owl.carousel.min.css';
 import '../assets/css/index.css';
 
 const anton = Anton({

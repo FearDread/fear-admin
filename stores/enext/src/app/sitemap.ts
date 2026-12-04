@@ -12,7 +12,7 @@ const STATIC_ROUTES: { path: string; priority: number; changeFrequency: Metadata
   { path: '/about', priority: 0.5, changeFrequency: 'monthly' },
   { path: '/contact', priority: 0.5, changeFrequency: 'monthly' },
     { path: '/faq', priority: 0.5, changeFrequency: 'monthly' },
-    { path: '/landing', priority: 0.4, changeFrequency: 'monthly' },
+    { path: '/launch', priority: 0.4, changeFrequency: 'monthly' },
   { path: '/login', priority: 0.2, changeFrequency: 'yearly' },
   { path: '/register', priority: 0.3, changeFrequency: 'yearly' },
   { path: '/terms', priority: 0.2, changeFrequency: 'yearly' },
