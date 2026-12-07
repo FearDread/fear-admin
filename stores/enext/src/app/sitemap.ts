@@ -33,7 +33,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // A failing API must never take the whole sitemap down — degrade to static routes.
   const [products, posts, categories] = await Promise.all([
     store.dispatch(productsApi.endpoints.getAllProducts.initiate()).then((r) => r.data ?? []).catch(() => [] as Product[]),
-    store.dispatch(blogApi.endpoints.getBlogPosts.initiate(undefined)).then((r) => r.data ?? []).catch(() => [] as BlogPost[]),
+    store.dispatch(blogApi.endpoints.getAllBlogPosts.initiate(undefined)).then((r) => r.data ?? []).catch(() => [] as BlogPost[]),
     store.dispatch(categoriesApi.endpoints.getAllCategories.initiate()).then((r) => r.data ?? []).catch(() => [] as Category[]),
   ]);
 

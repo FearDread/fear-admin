@@ -16,7 +16,6 @@ export const metadata = pageMetadata({
     'Browse comics, manga, graphic novels, e-books, Pokémon and sports cards. Bagged & boarded, near-mint, 30-day returns.',
   path: '/shop',
 });
-
 export default async function ShopPage() {
   let products: Product[] = [];
   try {
