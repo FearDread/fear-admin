@@ -1,36 +1,29 @@
-/** Single source of truth for canonical URLs and business facts used in SEO. */
-
-export const SITE_URL = (process.env.NEXT_PUBLIC_APP_URL ?? 'https://efear.shop').replace(/\/+$/, '');
+// Single source of truth for site-wide SEO facts. NAP (name/address/phone) lives here
+// ONLY — header, footer, contact page, policies and JSON-LD should all read from it.
+export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL ?? 'https://efear.shop').replace(/\/$/, '');
 export const SITE_NAME = 'eFear';
-export const SITE_TAGLINE = 'Comics, E-Books & Collectibles';
-export const SITE_DESCRIPTION =
-  'Shop comics, manga, e-books, trading cards, and collectibles at eFear. Every comic bagged, boarded, and near mint, with free shipping over $49 and 30-day returns.';
-
-export const DEFAULT_OG_IMAGE = '/assets/images/fear/efear-logo.png';
+export const SITE_TAGLINE = 'Comics, Manga, Trading Cards & Collectibles';
+export const ADSENSE_CLIENT = process.env.NEXT_PUBLIC_ADSENSE_CLIENT ?? 'ca-pub-7721831965021640';
+export const DEFAULT_OG_IMAGE = '/assets/images/fear/efear-og.png'; // create a 1200x630 image here
 
 export const BUSINESS = {
-  name: 'eFear',
   legalName: 'FEAR Inc.',
-  email: 'ghaptonstall@gmail.com',
   phone: '+1-254-435-0130',
-  address: {
-    streetAddress: '2003 E. Veterans Memorial Blvd',
-    addressLocality: 'Killeen',
-    addressRegion: 'TX',
-    postalCode: '76541',
-    addressCountry: 'US',
-  },
-  openingHours: { days: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'], opens: '09:30', closes: '18:30' },
-  sameAs: [] as string[], // add real profile URLs (Facebook, X, Instagram, ...) when you have them
+  email: 'fear.dread@underworld.dog',
+  street: '2003 E. Veterans Memorial Blvd',
+  city: 'Killeen',
+  region: 'TX',
+  postalCode: '76541',
+  country: 'US',
 } as const;
 
-export const absoluteUrl = (path: string) =>
-  /^https?:\/\//i.test(path) ? path : `${SITE_URL}${path.startsWith('/') ? '' : '/'}${path}`;
+export const absoluteUrl = (path = '') =>
+  /^https?:\/\//.test(path) ? path : `${SITE_URL}${path.startsWith('/') ? path : `/${path}`}`;
 
-/** Strip tags + collapse whitespace, then clip to a meta-description-friendly length. */
-export function toDescription(html: string | undefined | null, max = 155): string | undefined {
-  if (!html) return undefined;
-  const text = html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-  if (!text) return undefined;
-  return text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}…`;
-}
+export const stripHtml = (html = '') => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+
+export const truncate = (s: string, max = 155) =>
+  s.length <= max ? s : `${s.slice(0, max - 1).replace(/\s+\S*$/, '')}…`;
+
+export const slugify = (s: string) =>
+  s.toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');

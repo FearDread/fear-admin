@@ -1,8 +1,11 @@
-/**
- * Server component that injects JSON-LD structured data.
- * `<` is escaped so a title/description containing "</script>" can't break out.
- */
-export default function JsonLd({ data }: { data: object | object[] }) {
-  const json = JSON.stringify(data).replace(/</g, '\\u003c');
-  return <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: json }} />;
+// Server component. Escapes "<" so CMS-sourced strings can't break out of the <script>.
+export function JsonLd({ data }: { data: object | object[] }) {
+  return (
+    <script
+      type="application/ld+json"
+      dangerouslySetInnerHTML={{ __html: JSON.stringify(data).replace(/</g, '\\u003c') }}
+    />
+  );
 }
+
+export default JsonLd;

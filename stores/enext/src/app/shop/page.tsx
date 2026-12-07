@@ -1,50 +1,41 @@
-import type { Metadata } from 'next';
-import ShopClient from './ShopClient';
+import { makeStore } from '@/lib/redux/store';
+import { productsApi } from '@/lib/redux/api/productsApi';
+import type { Product } from '@/types/product';
 import JsonLd from '@/components/seo/JsonLd';
-import { getAllProductsServer } from '@/lib/seo/data';
-import { breadcrumbJsonLd, itemListJsonLd } from '@/lib/seo/jsonld';
+import { pageMetadata } from '@/lib/seo/metadata';
+import { breadcrumbSchema, itemListSchema } from '@/lib/seo/schema';
+import ShopClient from './ShopClient';
 
-// `?search=`, `?category=`, `?cat=` variants all canonicalize to /shop so
-// filter/search URLs don't dilute ranking or burn crawl budget. (Reading
-// searchParams here would force dynamic rendering and kill the ISR window.)
-export const metadata: Metadata = {
-  title: 'Shop Comics, E-Books & Collectibles | eFear',
-  description:
-    'Browse comics, manga, e-books, trading cards, and collectibles at eFear. Near mint condition, free shipping over $49, 30-day returns.',
-  alternates: { canonical: '/shop' },
-  openGraph: {
-    type: 'website',
-    title: 'Shop Comics, E-Books & Collectibles | eFear',
-    description: 'Browse comics, manga, e-books, trading cards, and collectibles at eFear.',
-    url: '/shop',
-  },
-};
-
+// Deliberately does NOT read searchParams — that would force dynamic rendering and kill ISR.
+// Every ?query variant canonicalizes to /shop; `?search=` is also blocked in robots.ts.
 export const revalidate = 60;
 
+export const metadata = pageMetadata({
+  title: 'Shop Comics, Manga, Trading Cards & Collectibles',
+  description:
+    'Browse comics, manga, graphic novels, e-books, Pokémon and sports cards. Bagged & boarded, near-mint, 30-day returns.',
+  path: '/shop',
+});
+
 export default async function ShopPage() {
-  // Server-prefetched so the first HTML response contains real product links
-  // for crawlers (the client component otherwise renders a loading screen on
-  // the server). Passed to ShopClient as `initialProducts` — see MERGE_NOTES.md.
-  const products = await getAllProductsServer();
+  let products: Product[] = [];
+  try {
+    const store = makeStore();
+    const { data } = await store.dispatch(productsApi.endpoints.getAllProducts.initiate());
+    products = data ?? [];
+  } catch {
+    /* ShopClient falls back to its own client-side fetch */
+  }
 
   return (
     <>
       <JsonLd
         data={[
-          breadcrumbJsonLd([
-            { name: 'Home', path: '/' },
-            { name: 'Shop', path: '/shop' },
-          ]),
-          itemListJsonLd(
-            products.slice(0, 24).map((p) => ({
-              name: p.title ?? p.name ?? 'Product',
-              path: `/product/${p._id ?? p.id}`,
-              image: p.images?.[0]?.url,
-            })),
-          ),
+          breadcrumbSchema([{ name: 'Home', path: '/' }, { name: 'Shop', path: '/shop' }]),
+          itemListSchema(products.slice(0, 24)),
         ]}
       />
+      {/* Server-fetched products → product links + titles exist in the first HTML response */}
       <ShopClient initialProducts={products} />
     </>
   );
