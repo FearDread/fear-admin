@@ -312,3 +312,87 @@ select { width: auto; cursor: pointer; }
     margin: 10px;
     border-radius: 10px;
 }
+
+/* Login Page Module */
+.login {
+    position: fixed;
+    inset: 0;
+    z-index: 200;
+    display: grid;
+    place-items: center;
+    padding: 16px;
+    background: radial-gradient(1200px 600px at 50% -10%, rgba(196,26,26,.18), transparent), var(--bg, #08080a);
+}
+
+    .login.hidden {
+        display: none;
+    }
+
+.login-card {
+    width: min(380px, 100%);
+    display: grid;
+    gap: 14px;
+    padding: 28px;
+    border-radius: 10px;
+    background: var(--panel, #111116);
+    border: 1px solid var(--line, #242430);
+    box-shadow: 0 20px 60px rgba(0,0,0,.5);
+}
+
+.login-brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+    .login-brand small {
+        display: block;
+        color: var(--muted, #7c7c8c);
+        font-size: .7rem;
+        letter-spacing: .1em;
+        text-transform: uppercase;
+    }
+
+.login-card h1 {
+    margin: 6px 0 0;
+    font-size: 1.15rem;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.login-sub {
+    margin: -6px 0 0;
+    font-size: .8rem;
+}
+
+.login-submit {
+    justify-content: center;
+    width: 100%;
+}
+
+.login-foot {
+    margin: 0;
+    text-align: center;
+    font-size: .72rem;
+}
+
+.login-card.is-error {
+    animation: login-shake .28s;
+}
+
+@keyframes login-shake {
+    25% {
+        transform: translateX(-5px);
+    }
+
+    75% {
+        transform: translateX(5px);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .login-card.is-error {
+        animation: none;
+    }
+}

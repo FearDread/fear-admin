@@ -2,9 +2,6 @@ const path = require('path');
 const FearServer = require('../../backend/src/FEARServer');
 const gate = require('../../backend/src/libs/gate');
 
-
-//TODO: add login command to pass auth credintials via agent terminal.
-
 function main() {
     const server = new FearServer();
     const dir = path.resolve(__dirname);
@@ -16,8 +13,6 @@ function main() {
      })
         .then((fear) => {
             gate.attach(fear, { spaDir: dir });   // must come first
-
-            //fear.ssr.attach(dir, { streaming: false });
 
             return server.startServer();
         })

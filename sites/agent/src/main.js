@@ -7,14 +7,15 @@ import terminal from './modules/terminal.js';
 import chat from './modules/chat.js';
 import nginx from './modules/nginx.js';
 import shell from './modules/shell.js';
+import login from './modules/login.js';
 import background from './modules/background.js';
 
 FEAR.configure({ logLevel: 1 });
 
-[settings, background, api, overview, nginx, terminal, chat, shell].forEach((register) => register(FEAR));
+[settings, background, api, overview, login, nginx, terminal, chat, shell].forEach((register) => register(FEAR));
 
 // View modules start before the shell: the shell's router mounts the first view as soon as it starts.
-const order = ['settings', 'background', 'api', 'overview', 'nginx', 'terminal', 'chat', 'shell'];
+const order = ['settings','login', 'background', 'api', 'overview', 'nginx', 'terminal', 'chat', 'shell'];
 
 FEAR.utils.run.series(order.map((id) => () => FEAR.start(id)))
   .then(() => FEAR.broker.emit('app:ready'))
