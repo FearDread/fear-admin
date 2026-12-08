@@ -51,7 +51,7 @@ export default function register(FEAR) {
         <form class="panel form" id="settings-form" autocomplete="off" novalidate>
           <h2>${icon('sparkles')} Appearance</h2>
           <label class="field"><span>Animated background</span>
-            <select class="bg-select" name="background">${['matrix', 'network', 'off'].map((m) => `<option value="${m}"${s.background === m ? ' selected' : ''}>${m}</option>`).join('')}</select>
+            <select class="bg-select" name="background">${['matrix','network','grid','lightning','off'].map((m) => `<option value="${m}"${s.background === m ? ' selected' : ''}>${m}</option>`).join('')}</select>
             <small>Applies immediately. Matrix rain or a cursor-reactive network, drawn on a canvas behind the UI. Pauses while the tab is hidden and stays still with reduced-motion on. Choose off on slow GPUs.</small>
           </label>
 
