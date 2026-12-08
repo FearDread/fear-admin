@@ -77,14 +77,14 @@ exports.attach = (fear, options = {}) => {
     const app = fear.getApp();
     const logger = fear.getLogger();
 
-    if (!fs.existsSync(o.loginFile)) logger.warn(`FEAR gate :: login page not found at ${o.loginFile}`);
+    //if (!fs.existsSync(o.loginFile)) logger.warn(`FEAR gate :: login page not found at ${o.loginFile}`);
     if (!fs.existsSync(o.spaDir)) logger.warn(`FEAR gate :: agent SPA directory not found at ${o.spaDir}`);
 
     // Login page. A visitor who is already a signed-in admin skips straight to where they were going.
     app.get(o.loginPath, noStore, (req, res) =>
         adminFromRequest(req).then((user) => {
             if (user) return res.redirect(safeNext(req.query.next, o.mount));
-            return res.sendFile(o.loginFile);
+           // return res.sendFile(o.loginFile);
         })
     );
 
