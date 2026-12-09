@@ -12,6 +12,7 @@ const definitions = [
     { name: 'vulnAssessment', file: './modules/security/vulnerability', displayName: 'Vuln Assessment' },
     { name: 'trafficMonitor', file: './modules/security/monitor', displayName: 'Traffic Monitor' },
     { name: 'cveDatabase', file: './modules/security/cve', displayName: 'CVE Database' },
+    { name: 'pageSpeed', file: './modules/security/pagespeed', displayName: 'PageSpeed Audit' },
     // AI
     { name: 'aiAnalyzer', file: './modules/ai/ai', displayName: 'AI Analyzer' },
     { name: 'aiChat', file: './modules/ai/chat', displayName: 'AI Chat (Ollama)' },
@@ -206,7 +207,10 @@ const mappings = {
     'audit-cert': { module: 'SiteAudit', method: 'auditCert', description: 'Check TLS certificate dates' },
     'audit-headers': { module: 'SiteAudit', method: 'auditHeaders', description: 'Check HTTP headers and redirects' },
     'audit-dns': { module: 'SiteAudit', method: 'auditDns', description: 'Look up DNS records' },
-
+    // page speed audit
+    'page-audit': { module: 'SiteAudit', method: 'auditCert', description: 'Runs full pagespeed audit via thier api' },
+    'page-compare': { module: 'SiteAudit', method: 'auditHeaders', description: 'Compares pagespeed stratagies' },
+    'page-status': { module: 'SiteAudit', method: 'auditDns', description: 'Gives current pagespeed scores.' },
 
 };
 
