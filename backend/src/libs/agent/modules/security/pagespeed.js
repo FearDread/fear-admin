@@ -52,7 +52,7 @@ PageSpeedAudit.prototype = {
     },
 
     // pagespeed <site> [mobile|desktop|both]
-    async audit(args) {
+    async run(args) {
         const site = args && args[0];
         const mode = String((args && args[1]) || 'mobile').toLowerCase();
 
@@ -73,4 +73,4 @@ PageSpeedAudit.prototype = {
     }
 };
 
-module.exports = PageSpeedAudit;
+module.exports.PageSpeed = PageSpeedAudit;

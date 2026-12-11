@@ -30,7 +30,7 @@ module.exports = (fear) => {
     );
 
     // POST /audit   { url, strategy?: "mobile"|"desktop", categories?: [...], locale?, full?: boolean }
-    router.post("/audit", quota, guard((req, res) => {
+    router.post("/run", quota, guard((req, res) => {
         const { url, strategy, categories, locale, full } = req.body || {};
 
         return PageSpeed
