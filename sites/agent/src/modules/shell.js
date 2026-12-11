@@ -5,28 +5,32 @@ import { icon } from '../lib/icons.js';
 const $ = window.jQuery;
 
 const ROUTES = [
-  { name: 'overview', label: 'Overview', icon: 'layout-dashboard', sub: 'Agent health, modules and services' },
-  { name: 'nginx', label: 'Nginx / DNS', icon: 'globe', sub: 'Vhosts, certificates and DNS health' },
-  { name: 'terminal', label: 'Terminal', icon: 'terminal', sub: 'Run agent commands' },
-  { name: 'chat', label: 'AI Chat', icon: 'message-square', sub: 'Local model via Ollama' },
-  { name: 'settings', label: 'Settings', icon: 'settings', sub: 'API, model and prompt' },
+    { name: 'overview', label: 'Overview', icon: 'layout-dashboard', sub: 'Agent health, modules and services' },
+    { name: 'nginx', label: 'Nginx / DNS', icon: 'globe', sub: 'Vhosts, certificates and DNS health' },
+    { name: 'pagespeed', label: 'Page Audit', icon: 'gauge', sub: 'Lighthouse scores and Core Web Vitals' },
+    { name: 'terminal', label: 'Terminal', icon: 'terminal', sub: 'Run agent commands' },
+    { name: 'chat', label: 'AI Chat', icon: 'message-square', sub: 'Local model via Ollama' },
+    { name: 'settings', label: 'Settings', icon: 'settings', sub: 'API, model and prompt' },
 ];
 
 export default function register(FEAR) {
-  FEAR.create('shell', (sb) => {
-    let router = null;
-    let session = { user: null, online: false };
-    let llm = null;
-    let palItems = [];
-    let palSel = 0;
-    let lastFocus = null;
+    FEAR.create('shell', (sb) => {
+        let router = null;
+        let session = { user: null, online: false };
+        let llm = null;
+        let palItems = [];
+        let palSel = 0;
+        let lastFocus = null;
 
-    const go = (name) => { location.hash = name; };
-    const runCmd = (cmd) => { go('terminal'); sb.emit('terminal:run', { cmd }); };
+        const go = (name) => { location.hash = name; };
+        const runCmd = (cmd) => { go('terminal'); sb.emit('terminal:run', { cmd }); };
+        // The pagespeed module queues the request until its view has mounted, so navigating first is safe.
+        const runAudit = (url) => { go('pagespeed'); sb.emit('pagespeed:run', url ? { url } : {}); };
+        const looksLikeUrl = (q) => /^(https?:\/\/)?[a-z0-9-]+(\.[a-z0-9-]+)+(:\d+)?(\/\S*)?$/i.test(q);
 
-    // ------------------------------------------------------------------ frame
+        // ------------------------------------------------------------------ frame
 
-    const frame = (collapsed) => `
+        const frame = (collapsed) => `
       <div class="app${collapsed ? ' is-collapsed' : ''}">
         <aside class="side">
           <div class="brand"><span class="brand-mark">F</span><span class="brand-text"><b>FEAR</b><small>agent console</small></span></div>
@@ -69,191 +73,193 @@ export default function register(FEAR) {
       </div>
       <div class="toasts" aria-live="polite"></div>`;
 
-    // ------------------------------------------------------------------ status widgets
+        // ------------------------------------------------------------------ status widgets
 
-    const renderStatus = () => {
-      const { user, online } = session;
-      $('[data-conn]').html(`
+        const renderStatus = () => {
+            const { user, online } = session;
+            $('[data-conn]').html(`
         <span class="dot ${online ? 'dot-ok' : 'dot-bad'}"></span>
         <div class="conn-text"><div class="conn-title">${online ? 'Agent online' : 'Agent offline'}</div>
         <div class="conn-sub">${user ? esc(user.email) : 'Not signed in'}</div></div>
         <button type="button" class="icon-btn" data-action="${user ? 'logout' : 'login'}" title="${user ? 'Sign out' : 'Sign in'}">${icon(user ? 'log-out' : 'log-in')}</button>`);
-      $('[data-pill-agent]').attr('class', `pill ${online ? 'pill-ok' : 'pill-bad'}`)
-        .html(`<i class="dot"></i>${online ? 'agent' : 'offline'}${llm === false ? '' : ''}`);
-    };
-
-    const toast = (t) => {
-      const $t = $(`<div class="toast toast-${t.type || 'ok'}">${icon(t.type === 'bad' ? 'circle-alert' : 'check')}<span>${esc(t.text)}</span></div>`);
-      $('.toasts').append($t);
-      setTimeout(() => $t.addClass('out'), 3200);
-      setTimeout(() => $t.remove(), 3600);
-    };
-
-    // ------------------------------------------------------------------ palette
-
-    const buildItems = () => [
-      ...ROUTES.map((r) => ({ group: 'Go to', label: r.label, hint: r.sub, ic: r.icon, run: () => go(r.name) })),
-      ...['status', 'version', 'service-list', 'ai-status', 'help'].map((c) => ({ group: 'Run', label: c, hint: 'in terminal', ic: 'play', run: () => runCmd(c) })),
-      { group: 'Nginx', label: 'Run nginx check', hint: 'probe every vhost now', ic: 'globe', run: () => { go('nginx'); sb.emit('nginx:check'); } },
-      { group: 'Chat', label: 'New chat', hint: 'clear the transcript', ic: 'plus', run: () => { go('chat'); sb.emit('chat:new'); } },
-      { group: 'Appearance', label: 'Cycle background', hint: 'matrix · network · off', ic: 'sparkles', run: () => sb.fire('background:cycle') },
-      session.user
-        ? { group: 'Account', label: 'Sign out', hint: session.user.email, ic: 'log-out', run: () => sb.fire('api:logout') }
-        : { group: 'Account', label: 'Sign in', hint: 'admin account', ic: 'log-in', run: () => openLogin() },
-    ];
-
-    const drawPalette = () => {
-      const q = String($('.palette-field').val()).trim().toLowerCase();
-      const score = (i) => (i.label.toLowerCase().startsWith(q) ? 0 : i.label.toLowerCase().includes(q) ? 1 : 2);
-      palItems = buildItems().filter((i) => !q || `${i.label} ${i.group} ${i.hint}`.toLowerCase().includes(q));
-      if (q) palItems.sort((a, b) => score(a) - score(b)); // label matches beat hint matches (sort is stable)
-      if (q) palItems.push({ group: 'Run', label: q, hint: 'run as terminal command', ic: 'corner-down-left', run: () => runCmd(q) });
-      palSel = Math.min(palSel, Math.max(palItems.length - 1, 0));
-      let last = '';
-      $('.palette-list').html(palItems.map((i, n) => {
-        const head = !q && i.group !== last ? `<li class="pal-group">${esc(i.group)}</li>` : '';
-        last = i.group;
-        return `${head}<li class="pal-item${n === palSel ? ' sel' : ''}" data-i="${n}">${icon(i.ic)}<span class="grow">${esc(i.label)}</span><small>${esc(i.hint)}</small></li>`;
-      }).join('') || '<li class="pal-empty">No matches</li>');
-      const sel = $('.pal-item.sel')[0];
-      if (sel && sel.scrollIntoView) sel.scrollIntoView({ block: 'nearest' });
-    };
-
-    const openPalette = () => {
-      lastFocus = document.activeElement;
-      palSel = 0;
-      $('[data-palette]').removeClass('hidden');
-      $('.palette-field').val('').trigger('focus');
-      drawPalette();
-    };
-    const closePalette = () => {
-      $('[data-palette]').addClass('hidden');
-      if (lastFocus && lastFocus.focus) lastFocus.focus();
-    };
-    const runPalette = (n) => {
-      const item = palItems[n];
-      closePalette();
-      if (item) setTimeout(item.run, 0);
-    };
-
-    // ------------------------------------------------------------------ login dialog
-
-    const openLogin = () => {
-      lastFocus = document.activeElement;
-      $('[data-modal]').removeClass('hidden').find('.form-error').text('');
-      $('[data-login-form] [name=email]').trigger('focus');
-    };
-    const closeLogin = () => {
-      $('[data-modal]').addClass('hidden');
-      $('[data-login-form] [name=password]').val('');
-      if (lastFocus && lastFocus.focus) lastFocus.focus();
-    };
-
-    // ------------------------------------------------------------------ wiring
-
-    const bind = () => {
-      $(document)
-        .on('click.shell', '[data-action]', (e) => {
-          const a = String($(e.currentTarget).data('action'));
-          if (a.startsWith('goto:')) go(a.slice(5));
-          else if (a === 'login') openLogin();
-          else if (a === 'logout') sb.fire('api:logout').then(() => toast({ type: 'ok', text: 'Signed out' }));
-          else if (a === 'retry') sb.fire('api:init');
-          else if (a === 'palette') openPalette();
-          else if (a === 'close-modal') closeLogin();
-          else if (a === 'collapse') {
-            const c = $('.app').toggleClass('is-collapsed').hasClass('is-collapsed');
-            sb.fire('settings:set', { collapsed: c });
-          }
-        })
-        .on('keydown.shell', (e) => {
-          if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
-            e.preventDefault();
-            $('[data-palette]').hasClass('hidden') ? openPalette() : closePalette();
-          } else if (e.key === 'Escape') {
-            if (!$('[data-palette]').hasClass('hidden')) closePalette();
-            else if (!$('[data-modal]').hasClass('hidden')) closeLogin();
-          }
-        })
-        .on('input.shell', '.palette-field', () => { palSel = 0; drawPalette(); })
-        .on('keydown.shell', '.palette-field', (e) => {
-          if (e.key === 'ArrowDown') { e.preventDefault(); palSel = (palSel + 1) % Math.max(palItems.length, 1); drawPalette(); }
-          else if (e.key === 'ArrowUp') { e.preventDefault(); palSel = (palSel - 1 + palItems.length) % Math.max(palItems.length, 1); drawPalette(); }
-          else if (e.key === 'Enter') { e.preventDefault(); runPalette(palSel); }
-        })
-        .on('click.shell', '.pal-item', (e) => runPalette(+$(e.currentTarget).data('i')))
-        .on('mousedown.shell', '[data-palette]', (e) => { if ($(e.target).is('[data-palette]')) closePalette(); })
-        .on('mousedown.shell', '[data-modal]', (e) => { if ($(e.target).is('[data-modal]')) closeLogin(); })
-        .on('submit.shell', '[data-login-form]', async (e) => {
-          e.preventDefault();
-          const $f = $(e.currentTarget);
-          const $b = $f.find('[type=submit]').prop('disabled', true);
-          const res = await sb.fire('api:login', { email: $f.find('[name=email]').val(), password: $f.find('[name=password]').val() });
-          $b.prop('disabled', false);
-          if (!res.ok) return $f.find('.form-error').text(res.message);
-          closeLogin();
-          toast({ type: 'ok', text: `Signed in as ${res.user.email}` });
-        });
-    };
-
-    const onRendered = (m) => {
-      const r = ROUTES.find((x) => x.name === m.route) || ROUTES[0];
-      $('.nav-item').removeClass('active').removeAttr('aria-current').filter(`[data-route="${r.name}"]`).addClass('active').attr('aria-current', 'page');
-      $('[data-title]').text(r.label);
-      $('[data-sub]').text(r.sub);
-      $('.app').attr('data-route', r.name);
-    };
-
-    const startRouter = () => {
-      const routes = {};
-      ROUTES.forEach((r) => {
-        routes[r.name] = {
-          name: r.name,
-          title: `${r.label} · FEAR Agent`,
-          html: `<section class="view" id="view-${r.name}" aria-label="${r.label}"></section>`,
-          callback: () => sb.emit('view:mount', { name: r.name }),
+            $('[data-pill-agent]').attr('class', `pill ${online ? 'pill-ok' : 'pill-bad'}`)
+                .html(`<i class="dot"></i>${online ? 'agent' : 'offline'}${llm === false ? '' : ''}`);
         };
-      });
-      // The framework merges options shallowly, so nested option objects are given in full.
-      router = sb.router({
-        container: '#view',
-        routes,
-        defaultRoute: 'overview',
-        pushState: false, // navigate() with pushState never triggers a load; plain hash does
-        hashNavigation: true,
-        smoothScroll: false,
-        animations: { enabled: true, fadeSpeed: 80 },
-        loading: { enabled: false, template: '', minDisplay: 0 },
-        accessibility: { announceRoutes: true, focusContent: false },
-      });
-      $(window).on('hashchange.shell', () => {
-        const n = location.hash.slice(1);
-        if (n && !routes[n]) go('overview');
-      });
-      if (location.hash.slice(1) && !routes[location.hash.slice(1)]) location.hash = 'overview';
-      if (!location.hash) history.replaceState(null, '', '#overview');
-      router.init();
-    };
 
-    return {
-      load() {
-        return sb.fire('settings:get').then((s) => {
-          $('#app').html(frame(s.collapsed));
-          bind();
-          renderStatus();
-          sb.add('toast', (t) => toast(t));
-          sb.add('router:rendered', (m) => onRendered(m));
-          sb.add('session:changed', (s2) => { session = s2; renderStatus(); });
-          sb.add('agent:status', (s2) => { session.online = !!s2.online; renderStatus(); });
-          sb.add('llm:status', (s2) => { llm = s2.online; });
-          startRouter();
-        });
-      },
-      unload() {
-        $(document).off('.shell');
-        $(window).off('.shell');
-        if (router) router.destroy();
-      },
-    };
-  });
+        const toast = (t) => {
+            const $t = $(`<div class="toast toast-${t.type || 'ok'}">${icon(t.type === 'bad' ? 'circle-alert' : 'check')}<span>${esc(t.text)}</span></div>`);
+            $('.toasts').append($t);
+            setTimeout(() => $t.addClass('out'), 3200);
+            setTimeout(() => $t.remove(), 3600);
+        };
+
+        // ------------------------------------------------------------------ palette
+
+        const buildItems = () => [
+            ...ROUTES.map((r) => ({ group: 'Go to', label: r.label, hint: r.sub, ic: r.icon, run: () => go(r.name) })),
+            ...['status', 'version', 'service-list', 'ai-status', 'help'].map((c) => ({ group: 'Run', label: c, hint: 'in terminal', ic: 'play', run: () => runCmd(c) })),
+            { group: 'Nginx', label: 'Run nginx check', hint: 'probe every vhost now', ic: 'globe', run: () => { go('nginx'); sb.emit('nginx:check'); } },
+            { group: 'Page audit', label: 'Audit a page', hint: 'Lighthouse + Core Web Vitals', ic: 'gauge', run: () => runAudit() },
+            { group: 'Chat', label: 'New chat', hint: 'clear the transcript', ic: 'plus', run: () => { go('chat'); sb.emit('chat:new'); } },
+            { group: 'Appearance', label: 'Cycle background', hint: 'matrix · network · off', ic: 'sparkles', run: () => sb.fire('background:cycle') },
+            session.user
+                ? { group: 'Account', label: 'Sign out', hint: session.user.email, ic: 'log-out', run: () => sb.fire('api:logout') }
+                : { group: 'Account', label: 'Sign in', hint: 'admin account', ic: 'log-in', run: () => openLogin() },
+        ];
+
+        const drawPalette = () => {
+            const q = String($('.palette-field').val()).trim().toLowerCase();
+            const score = (i) => (i.label.toLowerCase().startsWith(q) ? 0 : i.label.toLowerCase().includes(q) ? 1 : 2);
+            palItems = buildItems().filter((i) => !q || `${i.label} ${i.group} ${i.hint}`.toLowerCase().includes(q));
+            if (q) palItems.sort((a, b) => score(a) - score(b)); // label matches beat hint matches (sort is stable)
+            if (q && looksLikeUrl(q)) palItems.push({ group: 'Page audit', label: `Audit ${q}`, hint: 'PageSpeed Insights', ic: 'gauge', run: () => runAudit(q) });
+            if (q) palItems.push({ group: 'Run', label: q, hint: 'run as terminal command', ic: 'corner-down-left', run: () => runCmd(q) });
+            palSel = Math.min(palSel, Math.max(palItems.length - 1, 0));
+            let last = '';
+            $('.palette-list').html(palItems.map((i, n) => {
+                const head = !q && i.group !== last ? `<li class="pal-group">${esc(i.group)}</li>` : '';
+                last = i.group;
+                return `${head}<li class="pal-item${n === palSel ? ' sel' : ''}" data-i="${n}">${icon(i.ic)}<span class="grow">${esc(i.label)}</span><small>${esc(i.hint)}</small></li>`;
+            }).join('') || '<li class="pal-empty">No matches</li>');
+            const sel = $('.pal-item.sel')[0];
+            if (sel && sel.scrollIntoView) sel.scrollIntoView({ block: 'nearest' });
+        };
+
+        const openPalette = () => {
+            lastFocus = document.activeElement;
+            palSel = 0;
+            $('[data-palette]').removeClass('hidden');
+            $('.palette-field').val('').trigger('focus');
+            drawPalette();
+        };
+        const closePalette = () => {
+            $('[data-palette]').addClass('hidden');
+            if (lastFocus && lastFocus.focus) lastFocus.focus();
+        };
+        const runPalette = (n) => {
+            const item = palItems[n];
+            closePalette();
+            if (item) setTimeout(item.run, 0);
+        };
+
+        // ------------------------------------------------------------------ login dialog
+
+        const openLogin = () => {
+            lastFocus = document.activeElement;
+            $('[data-modal]').removeClass('hidden').find('.form-error').text('');
+            $('[data-login-form] [name=email]').trigger('focus');
+        };
+        const closeLogin = () => {
+            $('[data-modal]').addClass('hidden');
+            $('[data-login-form] [name=password]').val('');
+            if (lastFocus && lastFocus.focus) lastFocus.focus();
+        };
+
+        // ------------------------------------------------------------------ wiring
+
+        const bind = () => {
+            $(document)
+                .on('click.shell', '[data-action]', (e) => {
+                    const a = String($(e.currentTarget).data('action'));
+                    if (a.startsWith('goto:')) go(a.slice(5));
+                    else if (a === 'login') openLogin();
+                    else if (a === 'logout') sb.fire('api:logout').then(() => toast({ type: 'ok', text: 'Signed out' }));
+                    else if (a === 'retry') sb.fire('api:init');
+                    else if (a === 'palette') openPalette();
+                    else if (a === 'close-modal') closeLogin();
+                    else if (a === 'collapse') {
+                        const c = $('.app').toggleClass('is-collapsed').hasClass('is-collapsed');
+                        sb.fire('settings:set', { collapsed: c });
+                    }
+                })
+                .on('keydown.shell', (e) => {
+                    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+                        e.preventDefault();
+                        $('[data-palette]').hasClass('hidden') ? openPalette() : closePalette();
+                    } else if (e.key === 'Escape') {
+                        if (!$('[data-palette]').hasClass('hidden')) closePalette();
+                        else if (!$('[data-modal]').hasClass('hidden')) closeLogin();
+                    }
+                })
+                .on('input.shell', '.palette-field', () => { palSel = 0; drawPalette(); })
+                .on('keydown.shell', '.palette-field', (e) => {
+                    if (e.key === 'ArrowDown') { e.preventDefault(); palSel = (palSel + 1) % Math.max(palItems.length, 1); drawPalette(); }
+                    else if (e.key === 'ArrowUp') { e.preventDefault(); palSel = (palSel - 1 + palItems.length) % Math.max(palItems.length, 1); drawPalette(); }
+                    else if (e.key === 'Enter') { e.preventDefault(); runPalette(palSel); }
+                })
+                .on('click.shell', '.pal-item', (e) => runPalette(+$(e.currentTarget).data('i')))
+                .on('mousedown.shell', '[data-palette]', (e) => { if ($(e.target).is('[data-palette]')) closePalette(); })
+                .on('mousedown.shell', '[data-modal]', (e) => { if ($(e.target).is('[data-modal]')) closeLogin(); })
+                .on('submit.shell', '[data-login-form]', async (e) => {
+                    e.preventDefault();
+                    const $f = $(e.currentTarget);
+                    const $b = $f.find('[type=submit]').prop('disabled', true);
+                    const res = await sb.fire('api:login', { email: $f.find('[name=email]').val(), password: $f.find('[name=password]').val() });
+                    $b.prop('disabled', false);
+                    if (!res.ok) return $f.find('.form-error').text(res.message);
+                    closeLogin();
+                    toast({ type: 'ok', text: `Signed in as ${res.user.email}` });
+                });
+        };
+
+        const onRendered = (m) => {
+            const r = ROUTES.find((x) => x.name === m.route) || ROUTES[0];
+            $('.nav-item').removeClass('active').removeAttr('aria-current').filter(`[data-route="${r.name}"]`).addClass('active').attr('aria-current', 'page');
+            $('[data-title]').text(r.label);
+            $('[data-sub]').text(r.sub);
+            $('.app').attr('data-route', r.name);
+        };
+
+        const startRouter = () => {
+            const routes = {};
+            ROUTES.forEach((r) => {
+                routes[r.name] = {
+                    name: r.name,
+                    title: `${r.label} · FEAR Agent`,
+                    html: `<section class="view" id="view-${r.name}" aria-label="${r.label}"></section>`,
+                    callback: () => sb.emit('view:mount', { name: r.name }),
+                };
+            });
+            // The framework merges options shallowly, so nested option objects are given in full.
+            router = sb.router({
+                container: '#view',
+                routes,
+                defaultRoute: 'overview',
+                pushState: false, // navigate() with pushState never triggers a load; plain hash does
+                hashNavigation: true,
+                smoothScroll: false,
+                animations: { enabled: true, fadeSpeed: 80 },
+                loading: { enabled: false, template: '', minDisplay: 0 },
+                accessibility: { announceRoutes: true, focusContent: false },
+            });
+            $(window).on('hashchange.shell', () => {
+                const n = location.hash.slice(1);
+                if (n && !routes[n]) go('overview');
+            });
+            if (location.hash.slice(1) && !routes[location.hash.slice(1)]) location.hash = 'overview';
+            if (!location.hash) history.replaceState(null, '', '#overview');
+            router.init();
+        };
+
+        return {
+            load() {
+                return sb.fire('settings:get').then((s) => {
+                    $('#app').html(frame(s.collapsed));
+                    bind();
+                    renderStatus();
+                    sb.add('toast', (t) => toast(t));
+                    sb.add('router:rendered', (m) => onRendered(m));
+                    sb.add('session:changed', (s2) => { session = s2; renderStatus(); });
+                    sb.add('agent:status', (s2) => { session.online = !!s2.online; renderStatus(); });
+                    sb.add('llm:status', (s2) => { llm = s2.online; });
+                    startRouter();
+                });
+            },
+            unload() {
+                $(document).off('.shell');
+                $(window).off('.shell');
+                if (router) router.destroy();
+            },
+        };
+    });
 }

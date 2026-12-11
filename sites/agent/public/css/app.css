@@ -396,3 +396,272 @@ select { width: auto; cursor: pointer; }
         animation: none;
     }
 }
+
+/* pagespeed view. Dial colors are Lighthouse's own pass / average / fail colors so scores read the
+   same here as on pagespeed.web.dev. Everything else inherits the app's existing panel/pill/btn styles. */
+.ps {
+    --ps-ok: #0cce6b;
+    --ps-warn: #ffa400;
+    --ps-bad: #ff4e42;
+    --ps-track: color-mix(in srgb, currentColor 14%, transparent);
+}
+
+.ps-form {
+    display: grid;
+    gap: 0.9rem;
+    padding: 22px;
+}
+
+.ps-form-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.9rem;
+    align-items: flex-end;
+}
+
+.ps-field {
+    flex: 1 1 22rem;
+    display: grid;
+    gap: 0.35rem;
+}
+
+    .ps-field span, .ps-form legend {
+        font-size: 0.85em;
+        opacity: 0.75;
+    }
+
+    .ps-field input {
+        width: 100%;
+    }
+
+.ps-form fieldset {
+    border: 0;
+    margin: 0;
+    padding: 0;
+    min-width: 0;
+}
+
+.ps-cats {
+    flex: 1 1 auto;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    align-items: center;
+}
+
+    .ps-cats legend {
+        width: 100%;
+        margin-bottom: 0.35rem;
+    }
+
+    .ps-cats .chip {
+        cursor: pointer;
+    }
+
+    .ps-cats input {
+        margin: 0 0.3rem 0 0;
+    }
+
+/* segmented device switch built on native radios, so keyboard and screen readers work as-is */
+.ps-seg {
+    display: inline-flex;
+    flex-wrap: wrap;
+}
+
+    .ps-seg legend {
+        width: 100%;
+        margin-bottom: 0.35rem;
+    }
+
+.ps-seg-opt input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.ps-seg-opt span {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.45rem 0.8rem;
+    border: 1px solid var(--ps-track);
+    cursor: pointer;
+}
+
+.ps-seg-opt:first-of-type span {
+    border-radius: 6px 0 0 6px;
+}
+
+.ps-seg-opt:last-of-type span {
+    border-radius: 0 6px 6px 0;
+}
+
+.ps-seg-opt + .ps-seg-opt span {
+    border-left: 0;
+}
+
+.ps-seg-opt input:checked + span {
+    background: var(--ps-track);
+    font-weight: 600;
+}
+
+.ps-seg-opt input:focus-visible + span {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+}
+
+.ps-error {
+    margin: 0;
+    color: var(--ps-bad);
+}
+
+.ps-running {
+    display: flex;
+    gap: 0.8rem;
+    align-items: center;
+}
+
+.ps-tabs {
+    display: flex;
+    gap: 0.25rem;
+    margin-bottom: 1rem;
+}
+
+.ps-tab {
+    background: none;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    color: inherit;
+    padding: 0.5rem 0.9rem;
+    cursor: pointer;
+    display: inline-flex;
+    gap: 0.35rem;
+    align-items: center;
+}
+
+    .ps-tab.is-active {
+        border-bottom-color: currentColor;
+        font-weight: 600;
+    }
+
+/* the score dials: the one prominent element on the page */
+.ps-dials {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1.5rem 2.5rem;
+    justify-content: center;
+    padding: 0.5rem 0 0.25rem;
+}
+
+.ps-dial {
+    position: relative;
+    width: 6.5rem;
+    text-align: center;
+}
+
+    .ps-dial svg {
+        width: 100%;
+        transform: rotate(-90deg);
+    }
+
+.ps-dial-track {
+    fill: none;
+    stroke: var(--ps-track);
+    stroke-width: 5;
+}
+
+.ps-dial-fill {
+    fill: none;
+    stroke-width: 5;
+    stroke-linecap: round;
+    transition: stroke-dasharray 0.6s ease-out;
+}
+
+.ps-dial-n {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    aspect-ratio: 1;
+    display: grid;
+    place-items: center;
+    font-size: 1.75rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+.ps-dial-l {
+    margin-top: 0.4rem;
+    font-size: 0.9em;
+}
+
+.ps-ok .ps-dial-fill {
+    stroke: var(--ps-ok);
+}
+
+.ps-ok .ps-dial-n {
+    color: var(--ps-ok);
+}
+
+.ps-warn .ps-dial-fill {
+    stroke: var(--ps-warn);
+}
+
+.ps-warn .ps-dial-n {
+    color: var(--ps-warn);
+}
+
+.ps-bad .ps-dial-fill {
+    stroke: var(--ps-bad);
+}
+
+.ps-bad .ps-dial-n {
+    color: var(--ps-bad);
+}
+
+.ps-meta {
+    text-align: center;
+    word-break: break-all;
+}
+
+.ps-results > .panel, .ps-results > .cols {
+    margin-top: 1rem;
+}
+
+.ps-history-item {
+    background: none;
+    border: 0;
+    color: inherit;
+    text-align: left;
+    padding: 0;
+    cursor: pointer;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: baseline;
+    min-width: 0;
+}
+
+    .ps-history-item:hover .mono, .ps-history-item:focus-visible .mono {
+        text-decoration: underline;
+    }
+
+    .ps-history-item .mono {
+        word-break: break-all;
+    }
+
+@media (prefers-reduced-motion: reduce) {
+    .ps-dial-fill {
+        transition: none;
+    }
+}
+
+@media (max-width: 600px) {
+    .ps-dial {
+        width: 5.25rem;
+    }
+
+    .ps-dial-n {
+        font-size: 1.35rem;
+    }
+}

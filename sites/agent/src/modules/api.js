@@ -85,6 +85,7 @@ export default function register(FEAR) {
           sb.add('api:agent', (req) => http(`${root()}/agent${req.path}`, req));
           sb.add('api:auth', (req) => http(`${root()}/auth${req.path}`, req));
           sb.add('api:nginx', (req) => http(`${root()}/nginx${req.path}`, req));
+          sb.add('api:pagespeed', (req) => http(`${root()}/pagespeed${req.path}`, req));
           sb.add('api:init', () => init());
           sb.add('api:restore', () => restore());
           sb.add('api:login', (req) => login(req));
