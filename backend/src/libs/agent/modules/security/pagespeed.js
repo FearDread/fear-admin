@@ -73,4 +73,4 @@ PageSpeedAudit.prototype = {
     }
 };
 
-module.exports.PageSpeed = PageSpeedAudit;
+module.exports = PageSpeedAudit;

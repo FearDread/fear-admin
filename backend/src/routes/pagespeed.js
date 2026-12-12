@@ -1,4 +1,4 @@
-const PageSpeed = require("../libs/pagespeed");
+const pagespeed = require("../libs/pagespeed");
 const Auth = require("../controllers/auth");
 const request = require("../controllers/request");
 
@@ -19,21 +19,21 @@ module.exports = (fear) => {
     // PageSpeedError carries its own status; anything else falls through to the global error handler.
     const guard = (fn) => handler.async((req, res) =>
         Promise.resolve(fn(req, res)).catch((err) => {
-            if (err instanceof PageSpeed.PageSpeedError) return request.fail(res, err.status, err.message);
+            if (err instanceof pagespeed.PageSpeedError) return request.fail(res, err.status, err.message);
             throw err;
         })
     );
 
     // GET /status
     router.get("/status", (req, res) =>
-        request.ok(res, { configured: PageSpeed.isConfigured(), categories: PageSpeed.CATEGORIES, strategies: PageSpeed.STRATEGIES })
+        request.ok(res, { configured: pagespeed.isConfigured(), categories: pagespeed.CATEGORIES, strategies: pagespeed.STRATEGIES })
     );
 
     // POST /audit   { url, strategy?: "mobile"|"desktop", categories?: [...], locale?, full?: boolean }
     router.post("/run", quota, guard((req, res) => {
         const { url, strategy, categories, locale, full } = req.body || {};
 
-        return PageSpeed
+        return pagespeed
             .run(url, { strategy, categories, locale, full: full === true })
             .then((result) => request.ok(res, result));
     }));
@@ -42,7 +42,7 @@ module.exports = (fear) => {
     router.post("/compare", quota, guard((req, res) => {
         const { url, categories, locale } = req.body || {};
 
-        return PageSpeed
+        return pagespeed
             .compare(url, { categories, locale })
             .then((result) => request.ok(res, result));
     }));

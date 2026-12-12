@@ -35,16 +35,17 @@ const Colorizer = function() {
   };
   
   // Check if colors are disabled
-  this.enabled = process.env.NO_COLOR !== '1' && process.stdout.isTTY;
+    this.enabled = process.env.NO_COLOR !== '1' && process.stdout.isTTY;
+    this.color = (text, color) => {
+        if (!this.enabled) return text;
+        const code = this.codes[color] || this.codes.reset;
+        return code + text + this.codes.reset;
+    }
 }
 
 Colorizer.prototype = {
   // Color text with specified color
-  color(text, color) {
-    if (!this.enabled) return text;
-    const code = this.codes[color] || this.codes.reset;
-    return code + text + this.codes.reset;
-  },
+
 
   // Predefined color methods
   red(text) {

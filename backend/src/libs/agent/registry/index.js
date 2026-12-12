@@ -36,7 +36,7 @@ const definitions = [
     { name: 'NginxMonitor', file: './modules/net/nginx', displayName: 'Nginx Manager' },
 
     { name: 'SiteAudit', file: './modules/security/audit', displayName: 'Site Audit' },
-    { name: 'PageSpeed', file: './modules/security/pagespeed', displayName: 'Page Speed Audit' },
+    { name: 'pageSpeedAudit', file: './modules/security/pagespeed', displayName: 'Page Speed Audit' },
 ];
 
 const mappings = {
@@ -209,9 +209,9 @@ const mappings = {
     'audit-headers': { module: 'SiteAudit', method: 'auditHeaders', description: 'Check HTTP headers and redirects' },
     'audit-dns': { module: 'SiteAudit', method: 'auditDns', description: 'Look up DNS records' },
     // page speed audit
-    'page-audit': { module: 'PageSpeed', method: 'run', description: 'Runs full pagespeed audit via thier api' },
-    'page-compare': { module: 'PageSpeed', method: 'compare', description: 'Compares pagespeed stratagies' },
-    'page-status': { module: 'PageSpeed', method: 'status', description: 'Gives current pagespeed scores.' },
+    'page-audit': { module: 'pageSpeedAudit', method: 'run', description: 'Runs full pagespeed audit via thier api' },
+    'page-compare': { module: 'pageSpeedAudit', method: 'compare', description: 'Compares pagespeed stratagies' },
+    'page-status': { module: 'pageSpeedAudit', method: 'status', description: 'Gives current pagespeed scores.' },
 
 };
 
