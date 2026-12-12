@@ -63,73 +63,223 @@ function savingsOf(a) {
     return Math.max(0, m.LCP || 0, m.FCP || 0, m.TBT || 0);
 }
 
-/** Raw PSI v5 response or a server-side summary -> one shape for the template. */
-function normalize(payload) {
-    const d = payload && (payload.result || payload.data || payload);
-    if (!d || typeof d !== 'object') return null;
-
-    const lr = d.lighthouseResult;
-    if (!lr) {
-        return {
-            url: d.url || d.finalUrl || '',
-            fetchedAt: d.fetchedAt || d.fetchTime || new Date().toISOString(),
-            scores: d.scores || {},
-            lab: Array.isArray(d.lab) ? d.lab : [],
-            field: d.field || null,
-            opportunities: Array.isArray(d.opportunities) ? d.opportunities : [],
-            warnings: d.warnings || [],
-        };
-    }
-
-    const audits = lr.audits || {};
-    const scores = {};
-    Object.entries(lr.categories || {}).forEach(([k, c]) => {
-        if (c && c.score != null) scores[k] = Math.round(c.score * 100);
-    });
-
-    const lab = LAB.filter(([id]) => audits[id]).map(([id, label, short]) => ({
-        id, label, short,
-        display: audits[id].displayValue || '–',
-        score: audits[id].score == null ? null : Math.round(audits[id].score * 100),
-    }));
-
-    const opportunities = Object.values(audits)
-        .filter((a) => a && a.score != null && a.score < 0.9 && savingsOf(a) > 0)
-        .sort((a, b) => savingsOf(b) - savingsOf(a))
-        .slice(0, 10)
-        .map((a) => ({
-            id: a.id,
-            title: a.title,
-            savingsMs: Math.round(savingsOf(a)),
-            savingsBytes: (a.details && a.details.overallSavingsBytes) || 0,
-        }));
-
-    const le = d.loadingExperience;
-    const field = le && le.metrics && Object.keys(le.metrics).length ? {
-        overall: le.overall_category,
-        originFallback: !!le.origin_fallback,
-        metrics: FIELD.filter(([k]) => le.metrics[k]).map(([k, label, fmt]) => ({
-            label,
-            value: fmt(le.metrics[k].percentile),
-            category: le.metrics[k].category,
-        })),
-    } : null;
-
-    return {
-        url: lr.finalDisplayedUrl || lr.finalUrl || d.id || '',
-        fetchedAt: lr.fetchTime || d.analysisUTCTimestamp || new Date().toISOString(),
-        scores, lab, field, opportunities,
-        warnings: lr.runWarnings || [],
-    };
-}
-
 function loadHistory() {
     try { return JSON.parse(localStorage.getItem(HISTORY_KEY)) || []; } catch { return []; }
 }
 function saveHistory(list) {
     try { localStorage.setItem(HISTORY_KEY, JSON.stringify(list.slice(0, HISTORY_MAX))); } catch { /* private mode */ }
 }
+/* ----- coercion helpers -----
+The server's summary shape isn't fixed (values can be numbers, strings, or { value, displayValue, score }
+objects, and collections can be arrays or maps), so everything is coerced to plain strings and numbers
+here. Templates only ever see primitives, which is what stops "[object Object]" from reaching the page. */
 
+const TEXT_KEYS = ['displayValue', 'display', 'formatted', 'text', 'title', 'label', 'name', 'message', 'description', 'value'];
+
+/** Anything -> display string. Objects are unwrapped by their most descriptive field. */
+function txt(v, depth = 0) {
+    if (v == null) return '';
+    if (typeof v === 'string') return v;
+    if (typeof v === 'number' || typeof v === 'boolean') return String(v);
+    if (Array.isArray(v)) return v.map((x) => txt(x, depth + 1)).filter(Boolean).join(', ');
+    if (typeof v === 'object' && depth < 3) {
+        for (const k of TEXT_KEYS) if (v[k] != null && typeof v[k] !== 'object') return String(v[k]);
+        for (const k of TEXT_KEYS) if (v[k] != null) { const t = txt(v[k], depth + 1); if (t) return t; }
+        if (v.score != null && typeof v.score !== 'object') return String(v.score);
+        try { return JSON.stringify(v).slice(0, 80); } catch { return ''; }
+    }
+    return '';
+}
+
+/** Anything -> number or null. Unwraps { score } / { value } / { percentile } / { numericValue }. */
+function num(v) {
+    if (v == null || v === '') return null;
+    if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+    if (typeof v === 'string') { const n = parseFloat(v); return Number.isFinite(n) ? n : null; }
+    if (typeof v === 'object') {
+        for (const k of ['score', 'numericValue', 'percentile', 'value', 'p75']) {
+            if (v[k] != null && typeof v[k] !== 'object') return num(v[k]);
+        }
+    }
+    return null;
+}
+
+/** 0-1 fractions (Lighthouse) and 0-100 scores both -> integer 0-100. */
+function toScore(v) {
+    const n = num(v);
+    if (n == null) return null;
+    return Math.max(0, Math.min(100, Math.round(n <= 1 ? n * 100 : n)));
+}
+
+const keyOf = (k) => String(k == null ? '' : k)
+    .replace(/([a-z])([A-Z])/g, '$1-$2').replace(/[_\s]+/g, '-').toLowerCase();
+
+const CAT_ALIASES = { perf: 'performance', a11y: 'accessibility', bestpractices: 'best-practices', 'best-practice': 'best-practices' };
+const catKey = (k) => { const x = keyOf(k); return CAT_ALIASES[x] || x; };
+
+const humanize = (k) => keyOf(k).replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase());
+
+/** Array of items or { key: item } map -> [[key, item]] */
+function entries(src) {
+    if (!src || typeof src !== 'object') return [];
+    if (Array.isArray(src)) {
+        return src.map((item, i) => [(item && typeof item === 'object' && (item.id || item.key || item.name || item.category)) || String(i), item]);
+    }
+    return Object.entries(src);
+}
+
+function fmtDate(v) {
+    const d = new Date(v);
+    return Number.isNaN(d.getTime()) ? txt(v) : d.toLocaleString();
+}
+
+function scoresFrom(src) {
+    const out = {};
+    const known = new Set(CATEGORIES.map(([k]) => k));
+    entries(src && src.categories ? src.categories : src).forEach(([k, item]) => {
+        const key = catKey(k);
+        const score = toScore(item);
+        if (known.has(key) && score != null) out[key] = score;
+    });
+    return out;
+}
+
+function labFrom(src) {
+    return entries(src).map(([k, item]) => {
+        const key = keyOf(k);
+        const known = LAB.find(([id, , short]) => id === key || short.toLowerCase() === key);
+        const obj = item && typeof item === 'object' && !Array.isArray(item) ? item : null;
+
+        let display = obj ? txt(obj.displayValue ?? obj.display ?? obj.formatted ?? '') : txt(item);
+        if (!display && obj) {
+            const n = num(obj.numericValue ?? obj.value);
+            if (n != null) display = known && known[0] === 'cumulative-layout-shift' ? n.toFixed(2) : fmtMs(n);
+        }
+        // A bare number with no displayValue: milliseconds, except CLS which is unitless.
+        if (!obj && typeof item === 'number') display = known && known[0] === 'cumulative-layout-shift' ? item.toFixed(2) : fmtMs(item);
+
+        return {
+            id: known ? known[0] : key,
+            label: known ? known[1] : txt(obj && (obj.label || obj.title || obj.name)) || humanize(k),
+            short: known ? known[2] : txt(obj && obj.short),
+            display: display || '–',
+            score: obj && obj.score != null ? toScore(obj.score) : null,
+        };
+    });
+}
+
+function fieldFrom(src) {
+    if (!src || typeof src !== 'object') return null;
+    const metricsSrc = src.metrics || src;
+    const metrics = entries(metricsSrc).map(([k, item]) => {
+        const known = FIELD.find(([id]) => id === String(k).toUpperCase().replace(/-/g, '_'));
+        const obj = item && typeof item === 'object' ? item : null;
+        const n = obj ? num(obj.percentile ?? obj.value ?? obj.p75) : num(item);
+        const value = known && n != null ? known[2](n) : txt(obj ? obj.displayValue ?? obj.display ?? obj.value ?? obj.percentile : item);
+        return {
+            label: known ? known[1] : (obj && txt(obj.label || obj.title || obj.name)) || humanize(k),
+            value: value || '–',
+            category: txt(obj && (obj.category || obj.rating)).toUpperCase(),
+        };
+    }).filter((m) => m.value !== '–' || m.category);
+
+    if (!metrics.length) return null;
+    return {
+        overall: txt(src.overall_category || src.overall || src.category).toUpperCase(),
+        originFallback: !!(src.origin_fallback || src.originFallback),
+        metrics,
+    };
+}
+
+function opportunitiesFrom(src) {
+    return entries(src).map(([k, o]) => {
+        if (!o || typeof o !== 'object') return { id: String(k), title: txt(o) || humanize(k), savingsMs: null, savingsBytes: 0, note: '' };
+        const ms = num(o.savingsMs ?? o.overallSavingsMs ?? (o.savings && o.savings.ms) ?? (typeof o.savings === 'number' ? o.savings : null));
+        const bytes = num(o.savingsBytes ?? o.overallSavingsBytes ?? (o.savings && o.savings.bytes)) || 0;
+        return {
+            id: txt(o.id) || String(k),
+            title: txt(o.title || o.label || o.name) || humanize(o.id || k),
+            savingsMs: ms == null ? null : Math.round(ms),
+            savingsBytes: bytes,
+            note: ms == null ? txt(o.displayValue ?? o.savings ?? '') : '',
+        };
+    }).sort((a, b) => (b.savingsMs || 0) - (a.savingsMs || 0));
+}
+
+const looksLikeReport = (d) => !!(d && typeof d === 'object' && (
+    d.lighthouseResult || d.scores || d.categories || d.lab || d.labData || d.metrics || d.opportunities || d.performance != null
+));
+
+/** Finds the report inside whatever envelope the API wraps it in ({ result }, { data: { report } }, ...). */
+function reportRoot(payload) {
+    let d = payload;
+    for (let i = 0; i < 4 && d && typeof d === 'object'; i++) {
+        if (looksLikeReport(d)) return d;
+        const next = d.result ?? d.data ?? d.report ?? d.audit ?? d.pagespeed ?? d.psi;
+        if (!next || typeof next !== 'object') break;
+        d = next;
+    }
+    return d;
+}
+
+/** Raw PSI v5 response or a server-side summary -> one shape (primitives only) for the template. */
+function normalize(payload) {
+    const d = reportRoot(payload);
+    if (!d || typeof d !== 'object') return null;
+
+    const lr = d.lighthouseResult;
+    if (lr) {
+        const audits = lr.audits || {};
+        const scores = scoresFrom(lr.categories);
+
+        const lab = LAB.filter(([id]) => audits[id]).map(([id, label, short]) => ({
+            id, label, short,
+            display: txt(audits[id].displayValue) || '–',
+            score: toScore(audits[id].score),
+        }));
+
+        const opportunities = Object.values(audits)
+            .filter((a) => a && a.score != null && a.score < 0.9 && savingsOf(a) > 0)
+            .sort((a, b) => savingsOf(b) - savingsOf(a))
+            .slice(0, 10)
+            .map((a) => ({
+                id: txt(a.id),
+                title: txt(a.title),
+                savingsMs: Math.round(savingsOf(a)),
+                savingsBytes: (a.details && a.details.overallSavingsBytes) || 0,
+                note: '',
+            }));
+
+        return {
+            url: txt(lr.finalDisplayedUrl || lr.finalUrl || d.id),
+            fetchedAt: txt(lr.fetchTime || d.analysisUTCTimestamp),
+            scores, lab,
+            field: fieldFrom(d.loadingExperience),
+            opportunities,
+            warnings: (lr.runWarnings || []).map((w) => txt(w)).filter(Boolean),
+            empty: !Object.keys(scores).length,
+            raw: null, // raw PSI responses are huge; the structured view covers them
+        };
+    }
+
+    const scores = scoresFrom(d.scores || d.categories || (d.performance != null ? d : null));
+    const lab = labFrom(d.lab || d.labData || d.lab_data || d.metrics || d.labMetrics);
+    const field = fieldFrom(d.field || d.fieldData || d.loadingExperience || d.crux);
+    const opportunities = opportunitiesFrom(d.opportunities || d.savings);
+    const warnings = (Array.isArray(d.warnings) ? d.warnings : d.warnings ? [d.warnings] : []).map((w) => txt(w)).filter(Boolean);
+
+    let raw = '';
+    try { raw = JSON.stringify(d, null, 2); } catch { /* circular */ }
+
+    return {
+        url: txt(d.url ?? d.finalUrl ?? d.requestedUrl ?? d.id),
+        fetchedAt: txt(d.fetchedAt ?? d.fetchTime ?? d.timestamp ?? d.analysisUTCTimestamp),
+        scores, lab, field, opportunities, warnings,
+        empty: !Object.keys(scores).length && !lab.length && !opportunities.length && !field,
+        // Always keep the raw payload for non-PSI shapes, so anything this view doesn't map is still visible.
+        raw: raw.length > 30000 ? `${raw.slice(0, 30000)}\n… truncated` : raw,
+    };
+}
 export default function register(FEAR) {
     FEAR.create('pagespeed', (sb) => {
         let view = null;
@@ -393,3 +543,5 @@ export default function register(FEAR) {
         };
     });
 }
+
+

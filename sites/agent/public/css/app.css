@@ -665,3 +665,8 @@ select { width: auto; cursor: pointer; }
         font-size: 1.35rem;
     }
 }
+
+.panel {
+    max-height:350px;
+    overflow:scroll;
+}
