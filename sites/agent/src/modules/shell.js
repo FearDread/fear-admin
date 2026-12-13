@@ -1,4 +1,6 @@
-// shell: app frame, hash router, command palette, sign-in dialog, toasts.
+// shell: app frame, hash router, command palette, sign-in dialog, toasts, theme.
+// Markup follows the index-D1DfO-qg.css template: .glass-bar header, .glass-control search, .live-dot status,
+// .card spotlight, and the template's `.dark` class on <html> for theming.
 import { esc } from '../lib/format.js';
 import { icon } from '../lib/icons.js';
 
@@ -21,19 +23,25 @@ export default function register(FEAR) {
         let palItems = [];
         let palSel = 0;
         let lastFocus = null;
+        let theme = 'dark';
 
         const go = (name) => { location.hash = name; };
         const runCmd = (cmd) => { go('terminal'); sb.emit('terminal:run', { cmd }); };
         // The pagespeed module queues the request until its view has mounted, so navigating first is safe.
         const runAudit = (url) => { go('pagespeed'); sb.emit('pagespeed:run', url ? { url } : {}); };
+        const applyTheme = (t) => {
+            theme = t === 'light' ? 'light' : 'dark';
+            document.documentElement.classList.toggle('dark', theme === 'dark');
+        };
         const looksLikeUrl = (q) => /^(https?:\/\/)?[a-z0-9-]+(\.[a-z0-9-]+)+(:\d+)?(\/\S*)?$/i.test(q);
 
         // ------------------------------------------------------------------ frame
 
         const frame = (collapsed) => `
+      <div class="bg-grid" aria-hidden="true"></div>
       <div class="app${collapsed ? ' is-collapsed' : ''}">
         <aside class="side">
-          <div class="brand"><span class="brand-mark">F</span><span class="brand-text"><b>FEAR</b><small>agent console</small></span></div>
+          <div class="brand"><span class="brand-mark" aria-hidden="true">F</span><span class="brand-text"><b>FEAR</b><small>Agent console</small></span></div>
           <nav class="nav" aria-label="Main">
             ${ROUTES.map((r) => `<a class="nav-item" href="#${r.name}" data-route="${r.name}" title="${r.label}">${icon(r.icon)}<span>${r.label}</span></a>`).join('')}
           </nav>
@@ -43,25 +51,26 @@ export default function register(FEAR) {
           </div>
         </aside>
         <div class="main">
-          <header class="top">
+          <header class="top glass-bar">
             <div class="top-title"><h1 data-title></h1><span class="muted" data-sub></span></div>
             <span class="spacer"></span>
             <span class="pill" data-pill-agent></span>
-            <button type="button" class="kbd-btn" data-action="palette" title="Command palette">${icon('search')}<span>Search or run…</span><kbd>Ctrl K</kbd></button>
+            <button type="button" class="icon-btn" data-action="theme" title="Switch theme" aria-label="Switch theme" data-theme-btn></button>
+            <button type="button" class="kbd-btn glass-control" data-action="palette" title="Command palette">${icon('search')}<span>Search or run…</span><kbd>Ctrl K</kbd></button>
           </header>
           <main id="view" class="viewport" aria-live="polite"></main>
         </div>
       </div>
       <div class="palette hidden" data-palette role="dialog" aria-modal="true" aria-label="Command palette">
         <div class="palette-box">
-          <div class="palette-in">${icon('search')}<input class="palette-field" placeholder="Type a command or page…" spellcheck="false" autocomplete="off"></div>
+          <div class="palette-in">${icon('search')}<input class="palette-field" placeholder="Type a command or page…" spellcheck="false" autocomplete="off" aria-label="Command palette"></div>
           <ul class="palette-list"></ul>
         </div>
       </div>
       <div class="modal hidden" data-modal role="dialog" aria-modal="true" aria-label="Sign in">
         <form class="modal-box" data-login-form autocomplete="on">
           <h2>${icon('shield')} Sign in</h2>
-          <p class="muted">The agent API requires an admin account.</p>
+          <p class="muted">The agent API needs an admin account.</p>
           <label class="field"><span>Email</span><input name="email" type="email" autocomplete="username" required></label>
           <label class="field"><span>Password</span><input name="password" type="password" autocomplete="current-password" required></label>
           <p class="form-error" role="alert"></p>
@@ -78,12 +87,13 @@ export default function register(FEAR) {
         const renderStatus = () => {
             const { user, online } = session;
             $('[data-conn]').html(`
-        <span class="dot ${online ? 'dot-ok' : 'dot-bad'}"></span>
+        ${online ? '<i class="live-dot"></i>' : '<i class="dot dot-bad"></i>'}
         <div class="conn-text"><div class="conn-title">${online ? 'Agent online' : 'Agent offline'}</div>
         <div class="conn-sub">${user ? esc(user.email) : 'Not signed in'}</div></div>
         <button type="button" class="icon-btn" data-action="${user ? 'logout' : 'login'}" title="${user ? 'Sign out' : 'Sign in'}">${icon(user ? 'log-out' : 'log-in')}</button>`);
             $('[data-pill-agent]').attr('class', `pill ${online ? 'pill-ok' : 'pill-bad'}`)
-                .html(`<i class="dot"></i>${online ? 'agent' : 'offline'}${llm === false ? '' : ''}`);
+                .html(`<i class="dot"></i>${online ? 'Agent online' : 'Agent offline'}`);
+            $('[data-theme-btn]').html(icon(theme === 'dark' ? 'sun' : 'moon'));
         };
 
         const toast = (t) => {
@@ -101,7 +111,8 @@ export default function register(FEAR) {
             { group: 'Nginx', label: 'Run nginx check', hint: 'probe every vhost now', ic: 'globe', run: () => { go('nginx'); sb.emit('nginx:check'); } },
             { group: 'Page audit', label: 'Audit a page', hint: 'Lighthouse + Core Web Vitals', ic: 'gauge', run: () => runAudit() },
             { group: 'Chat', label: 'New chat', hint: 'clear the transcript', ic: 'plus', run: () => { go('chat'); sb.emit('chat:new'); } },
-            { group: 'Appearance', label: 'Cycle background', hint: 'matrix · network · off', ic: 'sparkles', run: () => sb.fire('background:cycle') },
+            { group: 'Appearance', label: 'Cycle background', hint: 'matrix, network, off', ic: 'sparkles', run: () => sb.fire('background:cycle') },
+            { group: 'Appearance', label: theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme', hint: 'colour theme', ic: theme === 'dark' ? 'sun' : 'moon', run: () => toggleTheme() },
             session.user
                 ? { group: 'Account', label: 'Sign out', hint: session.user.email, ic: 'log-out', run: () => sb.fire('api:logout') }
                 : { group: 'Account', label: 'Sign in', hint: 'admin account', ic: 'log-in', run: () => openLogin() },
@@ -142,6 +153,12 @@ export default function register(FEAR) {
             if (item) setTimeout(item.run, 0);
         };
 
+        const toggleTheme = () => {
+            applyTheme(theme === 'dark' ? 'light' : 'dark');
+            renderStatus();
+            sb.fire('settings:set', { theme });
+        };
+
         // ------------------------------------------------------------------ login dialog
 
         const openLogin = () => {
@@ -166,6 +183,7 @@ export default function register(FEAR) {
                     else if (a === 'logout') sb.fire('api:logout').then(() => toast({ type: 'ok', text: 'Signed out' }));
                     else if (a === 'retry') sb.fire('api:init');
                     else if (a === 'palette') openPalette();
+                    else if (a === 'theme') toggleTheme();
                     else if (a === 'close-modal') closeLogin();
                     else if (a === 'collapse') {
                         const c = $('.app').toggleClass('is-collapsed').hasClass('is-collapsed');
@@ -180,6 +198,12 @@ export default function register(FEAR) {
                         if (!$('[data-palette]').hasClass('hidden')) closePalette();
                         else if (!$('[data-modal]').hasClass('hidden')) closeLogin();
                     }
+                })
+                // spotlight + corner brackets on .card follow the pointer (the template reads --cx / --cy)
+                .on('pointermove.shell', '.card', (e) => {
+                    const r = e.currentTarget.getBoundingClientRect();
+                    e.currentTarget.style.setProperty('--cx', `${e.clientX - r.left}px`);
+                    e.currentTarget.style.setProperty('--cy', `${e.clientY - r.top}px`);
                 })
                 .on('input.shell', '.palette-field', () => { palSel = 0; drawPalette(); })
                 .on('keydown.shell', '.palette-field', (e) => {
@@ -244,6 +268,7 @@ export default function register(FEAR) {
         return {
             load() {
                 return sb.fire('settings:get').then((s) => {
+                    applyTheme(s.theme);
                     $('#app').html(frame(s.collapsed));
                     bind();
                     renderStatus();
