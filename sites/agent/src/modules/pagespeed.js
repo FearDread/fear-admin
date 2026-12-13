@@ -46,15 +46,133 @@ const grade = (score) => (score == null ? '' : score >= 90 ? 'ok' : score >= 50 
 const fieldGrade = (cat) => ({ FAST: 'ok', AVERAGE: 'warn', SLOW: 'bad' }[cat] || '');
 const fieldLabel = (cat) => ({ FAST: 'Good', AVERAGE: 'Needs improvement', SLOW: 'Poor' }[cat] || 'No data');
 
-function normalizeUrl(raw) {
-    let v = String(raw || '').trim();
-    if (!v) return null;
-    if (!/^https?:\/\//i.test(v)) v = `https://${v}`;
-    try {
-        const u = new URL(v);
-        return /\./.test(u.hostname) ? u.href : null;
-    } catch { return null; }
+// ----- audit guard -----
+// An audit makes Google load the page several times in a real browser (twice over for "both"), which is
+// enough to knock over a small self-hosted server. These limits are enforced here, in the browser, and
+// persisted in localStorage so a reload or a second tab can't get around them. They are advisory: a
+// determined caller can still hit the API directly, so the server route should enforce the same limits.
+const GUARD_KEY = 'fear:pagespeed:guard:v1';
+const GUARD = {
+    cooldownFloorMs: 15e3,   // the cooldown setting can't go below this
+    maxPerHourCeil: 20,      // ...and the hourly cap can't go above this
+    gapMs: 10e3,             // pause between the mobile and desktop run of one audit
+    timeoutMs: 120e3,        // give up on a single run (and stop waiting) after this long
+    failLimit: 2,            // this many failures within failWindowMs opens the breaker
+    failWindowMs: 10 * 60e3,
+    breakerMs: 10 * 60e3,    // how long audits of a failing host stay paused
+};
+const HOUR = 3600e3;
+const TAB_ID = Math.random().toString(36).slice(2);
+
+const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, Number(n) || lo));
+const fmtWait = (ms) => { const s = Math.max(1, Math.ceil(ms / 1000)); return s <= 90 ? `${s}s` : `${Math.ceil(s / 60)} min`; };
+const sleep = (ms, signal) => new Promise((resolve) => {
+    if (signal.aborted) return resolve();
+    const done = () => { clearTimeout(t); signal.removeEventListener('abort', done); resolve(); };
+    const t = setTimeout(done, ms);
+    signal.addEventListener('abort', done, { once: true });
+});
+
+const PRIVATE_V4 = [/^0\./, /^10\./, /^127\./, /^169\.254\./, /^172\.(1[6-9]|2\d|3[01])\./, /^192\.168\./, /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./];
+
+function blockedHost(hostname) {
+    const h = hostname.replace(/^\[|\]$/g, '').toLowerCase();
+    if (h === 'localhost' || /\.(local|localhost|internal|lan|home|corp|intranet)$/.test(h)) {
+        return 'Local and internal hostnames can\'t be audited. Google has to reach the page from the internet.';
+    }
+    if (h.includes(':')) return 'IPv6 addresses can\'t be audited. Use the site\'s hostname.';
+    if (/^\d+\.\d+\.\d+\.\d+$/.test(h) && PRIVATE_V4.some((r) => r.test(h))) {
+        return 'Private IP addresses can\'t be audited. Google has to reach the page from the internet.';
+    }
+    return '';
 }
+
+/** Raw input -> { url, host } or { error }. Rejects anything Google couldn't reach or that shouldn't be probed. */
+function parseTarget(raw) {
+    const BAD = 'Enter a full public URL, for example https://example.com';
+    let v = String(raw || '').trim();
+    if (!v) return { error: BAD };
+    if (!/^https?:\/\//i.test(v)) v = `https://${v}`;
+    let u;
+    try { u = new URL(v); } catch { return { error: BAD }; }
+    if (!/\./.test(u.hostname) && !u.hostname.includes(':')) return { error: BAD };
+    const why = blockedHost(u.hostname);
+    if (why) return { error: why };
+    if (u.port) return { error: 'Only the standard web ports (80 and 443) can be audited.' };
+    if (u.username || u.password) return { error: 'Remove the username and password from the URL.' };
+    u.hash = '';
+    return { url: u.href, host: u.hostname.toLowerCase() };
+}
+
+let memGuard = null; // fallback when localStorage is blocked: limits still hold for this page load
+const blankHost = () => ({ runs: [], fails: [], openUntil: 0 });
+
+function loadGuard() {
+    let g = null;
+    try { g = JSON.parse(localStorage.getItem(GUARD_KEY)); } catch { g = null; }
+    if (!g || typeof g !== 'object') g = memGuard || {};
+    return { hosts: g.hosts && typeof g.hosts === 'object' ? g.hosts : {}, lock: g.lock || null };
+}
+function saveGuard(g, now) {
+    Object.keys(g.hosts).forEach((k) => {
+        const h = g.hosts[k];
+        h.runs = (h.runs || []).filter((t) => t > now - HOUR);
+        h.fails = (h.fails || []).filter((t) => t > now - GUARD.failWindowMs);
+        if (!h.runs.length && !h.fails.length && !(h.openUntil > now)) delete g.hosts[k];
+    });
+    memGuard = g;
+    try { localStorage.setItem(GUARD_KEY, JSON.stringify(g)); } catch { /* private mode */ }
+}
+
+/** May `need` more runs against `host` start now? -> { ok, why, wait, left, msg } */
+function guardCheck(host, limits, need = 1, now = Date.now()) {
+    const g = loadGuard();
+    const h = { ...blankHost(), ...g.hosts[host] };
+    const runs = (h.runs || []).filter((t) => t > now - HOUR).sort((a, b) => a - b);
+    const left = Math.max(0, limits.maxPerHour - runs.length);
+
+    if (g.lock && g.lock.until > now && g.lock.id !== TAB_ID) {
+        return { ok: false, why: 'busy', wait: g.lock.until - now, left, msg: 'Another audit is still running in another tab.' };
+    }
+    if (h.openUntil > now) {
+        return { ok: false, why: 'paused', wait: h.openUntil - now, left, msg: `Audits of ${host} are paused after recent failures, so a struggling site isn't hit again.` };
+    }
+    const last = runs.length ? runs[runs.length - 1] : 0;
+    if (last && now - last < limits.cooldownMs) {
+        return { ok: false, why: 'cooldown', wait: limits.cooldownMs - (now - last), left, msg: `${host} needs a break before the next audit.` };
+    }
+    if (runs.length + need > limits.maxPerHour) {
+        const idx = clamp(runs.length + need - limits.maxPerHour - 1, 0, Math.max(0, runs.length - 1));
+        return { ok: false, why: 'hourly', wait: Math.max(1000, (runs[idx] || now) + HOUR - now), left, msg: `Hourly audit limit reached for ${host}.` };
+    }
+    return { ok: true, why: '', wait: 0, left };
+}
+
+/** Record that a run is starting. Recorded at the start, so cancelling never refunds it. */
+function guardStart(host, hold, now = Date.now()) {
+    const g = loadGuard();
+    const h = (g.hosts[host] = { ...blankHost(), ...g.hosts[host] });
+    h.runs.push(now);
+    if (hold) g.lock = { id: TAB_ID, until: now + GUARD.timeoutMs + GUARD.gapMs + 5e3 };
+    saveGuard(g, now);
+}
+/** outcome: 'ok' | 'fail' | 'limited' (HTTP 429). Failures and rate limits open the breaker for that host. */
+function guardOutcome(host, outcome, now = Date.now()) {
+    const g = loadGuard();
+    const h = (g.hosts[host] = { ...blankHost(), ...g.hosts[host] });
+    if (outcome === 'ok') { h.fails = []; h.openUntil = 0; }
+    else {
+        h.fails = [...(h.fails || []), now];
+        if (outcome === 'limited' || h.fails.length >= GUARD.failLimit) h.openUntil = now + GUARD.breakerMs;
+    }
+    saveGuard(g, now);
+}
+function guardRelease(now = Date.now()) {
+    const g = loadGuard();
+    if (g.lock && g.lock.id === TAB_ID) { g.lock = null; saveGuard(g, now); }
+}
+
+const publicOrigin = () => { const t = parseTarget(location.origin); return t.url ? t.url.replace(/\/$/, '') : ''; };
 
 function savingsOf(a) {
     const d = a.details || {};
@@ -285,18 +403,74 @@ export default function register(FEAR) {
         let view = null;
         let mounted = false;
 
+        const cfg = { strategy: 'mobile', url: '', cooldown: 60, maxPerHour: 6 }; // from the Settings view
         const form = { url: '', strategy: 'mobile', categories: new Set(CATEGORIES.map(([k]) => k)) };
+        let touched = false; // the user (or a request) has chosen a URL / device, so settings must not overwrite it
+        let pending = null; // 'run' | 'focus': a request that arrived before this view was mounted
         let results = { mobile: null, desktop: null }; // normalized result or { error }
         let tab = 'mobile';
         let running = false;
         let startedAt = 0;
         let ticker = null;
         let controller = null;
+        let abortReason = ''; // 'user' | 'timeout'
+        let progress = '';
         let error = '';
         let history = loadHistory();
 
         const toast = (type, text) => sb.emit('toast', { type, text }).catch(() => { });
         const draw = () => mounted && view.render({});
+
+        const limits = () => ({
+            cooldownMs: clamp(cfg.cooldown * 1000, GUARD.cooldownFloorMs, 600e3),
+            maxPerHour: clamp(cfg.maxPerHour, 1, GUARD.maxPerHourCeil),
+        });
+        const strategiesFor = (s) => (s === 'both' ? ['mobile', 'desktop'] : [s]);
+
+        /* ----- settings ----- */
+
+        const applyCfg = (s) => {
+            if (!s) return;
+            cfg.strategy = STRATEGIES.some(([v]) => v === s.pageSpeedStrategy) ? s.pageSpeedStrategy : 'mobile';
+            cfg.url = String(s.pageSpeedUrl || '');
+            cfg.cooldown = Number(s.pageSpeedCooldown) || 60;
+            cfg.maxPerHour = Number(s.pageSpeedMaxPerHour) || 6;
+        };
+        const refreshCfg = () => Promise.resolve().then(() => sb.fire('settings:get')).then(applyCfg).catch(() => { });
+        /** Preselect the Settings defaults unless the user already chose something. Returns true if the form changed. */
+        const prefill = () => {
+            if (touched || running) return false;
+            const url = cfg.url || publicOrigin();
+            const changed = form.url !== url || form.strategy !== cfg.strategy;
+            form.url = url;
+            form.strategy = cfg.strategy;
+            return changed;
+        };
+
+        /* ----- guard status for the form ----- */
+
+        const guardState = () => {
+            const lim = limits();
+            const t = parseTarget(form.url);
+            const base = `One run at a time, ${fmtWait(lim.cooldownMs)} apart per site, ${lim.maxPerHour} per hour.`;
+            if (!t.url) return { ok: true, label: 'Run audit', note: `Gentle mode. ${base}` };
+            const st = guardCheck(t.host, lim, strategiesFor(form.strategy).length);
+            if (st.ok) return { ok: true, label: 'Run audit', note: `${st.left} of ${lim.maxPerHour} runs left this hour for ${t.host}. ${base}` };
+            const label = st.why === 'busy' ? 'Busy' : st.why === 'paused' ? `Paused ${fmtWait(st.wait)}` : `Wait ${fmtWait(st.wait)}`;
+            return { ok: false, label, note: `${st.msg} Try again in ${fmtWait(st.wait)}.` };
+        };
+
+        /** Update the clock-driven bits in place, so typing in the URL field is never interrupted by a re-render. */
+        const paint = () => {
+            if (!mounted) return;
+            if (running) {
+                view.el.find('.ps-elapsed').text(`${Math.floor((Date.now() - startedAt) / 1000)}s elapsed`);
+                return;
+            }
+            const g = guardState();
+            view.el.find('.ps-run').prop('disabled', !g.ok).find('span').text(g.label);
+            view.el.find('.ps-guard').toggleClass('is-hold', !g.ok).find('.ps-guard-text').text(g.note);
+        };
 
         /* ----- template pieces ----- */
 
@@ -317,46 +491,53 @@ export default function register(FEAR) {
         const resultBlock = (r, strategy) => {
             if (!r) return '';
             if (r.error) {
-                return `<div class="callout">${icon('alert-triangle')}<div><strong>${esc(strategy)} audit failed.</strong> ${esc(r.error)}</div></div>`;
+                return `<div class="callout" role="alert">${icon('alert-triangle')}<div><strong>${esc(humanize(strategy))} audit failed.</strong> ${esc(r.error)}</div></div>`;
             }
             const cats = CATEGORIES.filter(([k]) => r.scores[k] != null);
+            const when = r.fetchedAt ? fmtDate(r.fetchedAt) : '';
+            const reportFor = r.url || form.url;
+            const peak = Math.max(1, ...r.opportunities.map((o) => o.savingsMs || 0));
             return `
-        <div class="ps-dials">${cats.map(([k, label]) => dial(label, r.scores[k])).join('')}</div>
-        <p class="muted ps-meta">
-          ${esc(r.url)} · ${esc(new Date(r.fetchedAt).toLocaleString())}
-          · <a href="${esc(REPORT_URL(r.url))}" target="_blank" rel="noopener">Full report ${icon('external-link')}</a>
-        </p>
+        <section class="card ps-scores" aria-label="Scores">
+          <div class="ps-dials">${cats.map(([k, label]) => dial(label, r.scores[k])).join('')}</div>
+          <p class="ps-meta">
+            ${r.url ? `<span class="mono">${esc(r.url)}</span>` : ''}
+            ${when ? `<span class="meta">${esc(when)}</span>` : ''}
+            ${reportFor ? `<a href="${esc(REPORT_URL(reportFor))}" target="_blank" rel="noopener">Full report ${icon('external-link')}</a>` : ''}
+          </p>
+        </section>
         ${r.warnings.length ? `<div class="callout">${icon('info')}<div>${r.warnings.map((w) => esc(w)).join('<br>')}</div></div>` : ''}
 
         <div class="cols">
-          <section class="panel">
-            <h2>${icon('activity')} Lab metrics</h2>
+          <section class="card card-quiet" aria-labelledby="ps-lab">
+            <h2 class="eyebrow" id="ps-lab">Lab metrics</h2>
             ${r.lab.length ? `<ul class="rows">${r.lab.map((m) => `
-              <li><span class="grow">${esc(m.label)} <span class="muted">${esc(m.short || '')}</span></span>
+              <li><span class="grow">${esc(m.label)} ${m.short ? `<span class="meta">${esc(m.short)}</span>` : ''}</span>
               <span class="pill ${grade(m.score) ? `pill-${grade(m.score)}` : ''}"><i class="dot"></i>${esc(m.display)}</span></li>`).join('')}</ul>`
                     : `<p class="muted pad">Lab metrics need the Performance category.</p>`}
           </section>
 
-          <section class="panel">
-            <h2>${icon('users')} Real-user data</h2>
+          <section class="card card-quiet" aria-labelledby="ps-field">
+            <h2 class="eyebrow" id="ps-field">Real-user data</h2>
             ${r.field ? `
-              <p class="pad">
-                <span class="pill pill-${fieldGrade(r.field.overall)}"><i class="dot"></i>${esc(fieldLabel(r.field.overall))}</span>
+              <p class="pad row">
+                <span class="pill ${fieldGrade(r.field.overall) ? `pill-${fieldGrade(r.field.overall)}` : ''}"><i class="dot"></i>${esc(fieldLabel(r.field.overall))}</span>
                 ${r.field.originFallback ? '<span class="muted">Not enough traffic on this page; showing the whole origin.</span>' : ''}
               </p>
               <ul class="rows">${r.field.metrics.map((m) => `
                 <li><span class="grow">${esc(m.label)}</span>
-                <span class="pill pill-${fieldGrade(m.category)}"><i class="dot"></i>${esc(m.value)}</span></li>`).join('')}</ul>`
+                <span class="pill ${fieldGrade(m.category) ? `pill-${fieldGrade(m.category)}` : ''}"><i class="dot"></i>${esc(m.value)}</span></li>`).join('')}</ul>`
                     : `<p class="muted pad">Chrome has no real-user data for this URL yet. Lab metrics still apply.</p>`}
           </section>
         </div>
 
-        <section class="panel">
-          <h2>${icon('zap')} Opportunities</h2>
+        <section class="card card-quiet" aria-labelledby="ps-opps">
+          <h2 class="eyebrow" id="ps-opps">Opportunities</h2>
           ${r.opportunities.length ? `<ul class="rows">${r.opportunities.map((o) => `
             <li><span class="grow">${esc(o.title)}</span>
-            <span class="muted">${o.savingsBytes ? `${Math.round(o.savingsBytes / 1024)} KB · ` : ''}</span>
-            <span class="pill pill-warn">~${esc(fmtMs(o.savingsMs))}</span></li>`).join('')}</ul>`
+            ${o.savingsBytes ? `<span class="meta">${Math.round(o.savingsBytes / 1024)} KB</span>` : ''}
+            ${o.savingsMs != null ? `<span class="ps-bar" style="--w:${Math.max(6, Math.round(((o.savingsMs || 0) / peak) * 100))}%" aria-hidden="true"></span>` : ''}
+            <span class="pill pill-warn">${o.savingsMs != null ? `~${esc(fmtMs(o.savingsMs))}` : esc(o.note || 'review')}</span></li>`).join('')}</ul>`
                     : `<p class="muted pad">No load-time savings found.</p>`}
         </section>`;
         };
@@ -366,15 +547,16 @@ export default function register(FEAR) {
             const current = both ? results[tab] : results.mobile || results.desktop;
             const currentStrategy = both ? tab : results.mobile ? 'mobile' : 'desktop';
             const elapsed = running ? Math.floor((Date.now() - startedAt) / 1000) : 0;
+            const g = running ? { ok: false, label: '', note: '' } : guardState();
 
             return `
       <div class="page ps">
         <header class="page-head row-between">
-          <div><h1>PageSpeed</h1><p class="muted">Lighthouse scores and Core Web Vitals for any public page.</p></div>
+          <div><h1>Page audit</h1><p class="muted">Lighthouse scores and Core Web Vitals for any public page.</p></div>
           ${form.url ? `<button type="button" class="btn ps-terminal" ${running ? 'disabled' : ''}>${icon('terminal')} Run in terminal</button>` : ''}
         </header>
 
-        <form class="panel ps-form" novalidate>
+        <form class="card card-quiet ps-form" novalidate>
           <div class="ps-form-row">
             <label class="ps-field">
               <span>Page URL</span>
@@ -396,16 +578,18 @@ export default function register(FEAR) {
             </fieldset>
             ${running
                     ? `<button type="button" class="btn ps-cancel">${icon('x')} Cancel</button>`
-                    : `<button type="submit" class="btn btn-primary">${icon('gauge')} Run audit</button>`}
+                    : `<button type="submit" class="btn btn-primary ps-run" ${g.ok ? '' : 'disabled'}>${icon('gauge')} <span>${esc(g.label)}</span></button>`}
           </div>
+          ${running ? '' : `<p class="ps-guard${g.ok ? '' : ' is-hold'}" role="status">${icon('shield')}<span class="ps-guard-text">${esc(g.note)}</span></p>`}
           ${error ? `<p class="ps-error" role="alert">${esc(error)}</p>` : ''}
         </form>
 
         ${running ? `
-        <section class="panel ps-running" aria-live="polite">
+        <section class="card card-quiet ps-running" aria-live="polite">
           ${icon('refresh-cw', 'spin')}
-          <div><strong>Auditing ${esc(form.url)}</strong>
-          <div class="muted">${elapsed}s elapsed. Google loads the page in a real browser, which usually takes 15 to 40 seconds.</div></div>
+          <div><strong>${esc(progress || 'Starting audit')}</strong>
+          <div class="muted">${esc(form.url)}</div>
+          <div class="muted"><span class="ps-elapsed">${elapsed}s elapsed</span>. Google loads the page in a real browser, which usually takes 15 to 40 seconds. Mobile and desktop run one after the other.</div></div>
         </section>` : ''}
 
         ${current ? `
@@ -415,16 +599,16 @@ export default function register(FEAR) {
               ${icon(s === 'mobile' ? 'smartphone' : 'monitor')} ${s === 'mobile' ? 'Mobile' : 'Desktop'}</button>`).join('')}</div>` : ''}
           ${resultBlock(current, currentStrategy)}
         </section>` : !running ? `
-        <section class="panel"><p class="muted pad">Enter a URL and run an audit. Each run calls Google PageSpeed Insights from the FEAR server, so the page has to be reachable from the internet.</p></section>` : ''}
+        <section class="card card-quiet"><p class="muted pad">Enter a URL and run an audit. Each run calls Google PageSpeed Insights from the FEAR server, so the page has to be reachable from the internet.</p></section>` : ''}
 
         ${history.length ? `
-        <section class="panel">
-          <h2 class="row-between">${icon('clock')} Recent audits
+        <section class="card card-quiet" aria-labelledby="ps-hist">
+          <h2 class="eyebrow row-between" id="ps-hist">Recent audits
             <button type="button" class="btn btn-sm btn-ghost ps-clear-history">Clear</button></h2>
           <ul class="rows">${history.map((h, i) => `
             <li><button type="button" class="ps-history-item grow" data-i="${i}" ${running ? 'disabled' : ''}>
-              <span class="mono">${esc(h.url)}</span> <span class="muted">${esc(h.strategy)} · ${esc(new Date(h.at).toLocaleString())}</span></button>
-              ${h.performance != null ? `<span class="pill pill-${grade(h.performance)}"><i class="dot"></i>${h.performance}</span>` : ''}</li>`).join('')}</ul>
+              <span class="mono">${esc(h.url)}</span> <span class="meta">${esc(h.strategy)}</span> <span class="meta">${esc(new Date(h.at).toLocaleString())}</span></button>
+              ${h.performance != null ? `<span class="pill ${grade(h.performance) ? `pill-${grade(h.performance)}` : ''}"><i class="dot"></i>${h.performance}</span>` : ''}</li>`).join('')}</ul>
         </section>` : ''}
       </div>`;
         };
@@ -432,96 +616,161 @@ export default function register(FEAR) {
         /* ----- actions ----- */
 
         const runOne = (url, strategy, signal) =>
-            sb.fire('api:pagespeed', {
+            Promise.resolve(sb.fire('api:pagespeed', {
                 path: ROUTE, method: 'POST', signal,
                 body: { url, strategy, categories: [...form.categories] },
-            }).then((res) => {
-                if (!res.ok) return { error: res.message || `Request failed (${res.status})` };
+            })).then((res) => {
+                if (!res || !res.ok) return { error: (res && res.message) || `Request failed (${res && res.status})`, status: res && res.status };
                 const r = normalize(res.data);
                 return r || { error: 'The server returned no audit data.' };
-            });
+            }).catch((err) => ({ error: (err && err.message) || 'Request failed' }));
 
         const stopRun = () => {
             running = false;
-            clearInterval(ticker);
-            ticker = null;
             controller = null;
         };
 
         const run = async () => {
             if (running) return;
-            const url = normalizeUrl(form.url);
-            if (!url) { error = 'Enter a full public URL, for example https://example.com'; return draw(); }
+            const t = parseTarget(form.url);
+            if (t.error) { error = t.error; return draw(); }
             if (!form.categories.size) { error = 'Pick at least one category.'; return draw(); }
 
-            form.url = url;
+            const strategies = strategiesFor(form.strategy);
+            const gate = guardCheck(t.host, limits(), strategies.length);
+            if (!gate.ok) { error = `${gate.msg} Try again in ${fmtWait(gate.wait)}.`; return draw(); }
+
+            form.url = t.url;
             error = '';
+            progress = '';
+            abortReason = '';
             results = { mobile: null, desktop: null };
-            tab = form.strategy === 'desktop' ? 'desktop' : 'mobile';
+            tab = strategies[0];
             running = true;
             startedAt = Date.now();
             controller = new AbortController();
             const { signal } = controller;
-            ticker = setInterval(draw, 1000);
             draw();
 
-            const strategies = form.strategy === 'both' ? ['mobile', 'desktop'] : [form.strategy];
-            const out = await Promise.all(strategies.map((s) => runOne(url, s, signal)));
+            let anyOk = false;
+            let firstError = '';
+            try {
+                for (let i = 0; i < strategies.length; i++) {
+                    if (signal.aborted) break;
+                    const s = strategies[i];
+                    if (i > 0) {
+                        // never load the site twice at once: let it recover between the two runs
+                        progress = 'Pausing between runs so the site can recover…';
+                        draw();
+                        await sleep(GUARD.gapMs, signal);
+                        if (signal.aborted) break;
+                    }
+                    progress = strategies.length > 1 ? `${humanize(s)} audit, ${i + 1} of ${strategies.length}` : `${humanize(s)} audit`;
+                    draw();
 
-            const cancelled = signal.aborted;
-            stopRun();
-            if (cancelled) { error = 'Audit cancelled.'; return draw(); }
+                    guardStart(t.host, true);
+                    const timer = setTimeout(() => { abortReason = 'timeout'; controller.abort(); }, GUARD.timeoutMs);
+                    const r = await runOne(t.url, s, signal);
+                    clearTimeout(timer);
 
-            strategies.forEach((s, i) => { results[s] = out[i]; });
-            const good = out.find((r) => !r.error);
-            if (good) {
+                    if (signal.aborted) {
+                        if (abortReason === 'timeout') {
+                            results[s] = { error: `No answer after ${GUARD.timeoutMs / 1000} seconds, so the audit was stopped.` };
+                            guardOutcome(t.host, 'fail');
+                            firstError = firstError || results[s].error;
+                        }
+                        break;
+                    }
+                    results[s] = r;
+                    if (r.error) {
+                        guardOutcome(t.host, r.status === 429 ? 'limited' : 'fail');
+                        firstError = firstError || r.error;
+                        draw();
+                        break; // don't send the second run to a site whose first one just failed
+                    }
+                    anyOk = true;
+                    guardOutcome(t.host, 'ok');
+                    draw();
+                }
+            } finally {
+                guardRelease();
+                stopRun();
+            }
+
+            if (abortReason === 'user') error = 'Audit cancelled. It may still finish on Google\'s side, so the wait before the next run still applies.';
+            if (anyOk) {
+                const good = Object.values(results).find((r) => r && !r.error);
                 history = [{
-                    url, strategy: form.strategy, at: Date.now(),
-                    performance: good.scores.performance != null ? good.scores.performance : null,
-                }, ...history.filter((h) => !(h.url === url && h.strategy === form.strategy))].slice(0, HISTORY_MAX);
+                    url: t.url, strategy: form.strategy, at: Date.now(),
+                    performance: good && good.scores.performance != null ? good.scores.performance : null,
+                }, ...history.filter((h) => !(h.url === t.url && h.strategy === form.strategy))].slice(0, HISTORY_MAX);
                 saveHistory(history);
-                toast('ok', `Audit finished for ${new URL(url).hostname}`);
-            } else {
-                toast('bad', out[0].error);
+                toast('ok', `Audit finished for ${t.host}`);
+            } else if (firstError) {
+                toast('bad', firstError);
             }
             draw();
         };
 
         const events = {
             'submit .ps-form': (e) => { e.preventDefault(); run(); },
-            'input .ps-url': (e) => { form.url = e.currentTarget.value; },
-            'change .ps-strategy': (e) => { form.strategy = e.currentTarget.value; },
+            'input .ps-url': (e) => { form.url = e.currentTarget.value; touched = true; paint(); },
+            'change .ps-strategy': (e) => { form.strategy = e.currentTarget.value; touched = true; paint(); },
             'change .ps-cat': (e) => {
                 const v = e.currentTarget.value;
                 if (e.currentTarget.checked) form.categories.add(v); else form.categories.delete(v);
             },
-            'click .ps-cancel': () => controller && controller.abort(),
+            'click .ps-cancel': () => { abortReason = 'user'; if (controller) controller.abort(); },
             'click .ps-tab': (e) => { tab = String($(e.currentTarget).data('tab')); draw(); },
             'click .ps-history-item': (e) => {
                 const h = history[Number($(e.currentTarget).data('i'))];
                 if (!h) return;
                 form.url = h.url;
                 form.strategy = h.strategy;
+                touched = true;
                 run();
             },
             'click .ps-clear-history': () => { history = []; saveHistory(history); draw(); },
             'click .ps-terminal': () => {
-                const url = normalizeUrl(form.url);
-                if (!url) { error = 'Enter a full public URL first.'; return draw(); }
+                const t = parseTarget(form.url);
+                if (t.error) { error = t.error; return draw(); }
+                // the terminal runs the same audit on the server, so it counts against the same limits
+                const gate = guardCheck(t.host, limits(), 1);
+                if (!gate.ok) { error = `${gate.msg} Try again in ${fmtWait(gate.wait)}.`; return draw(); }
+                guardStart(t.host, false);
                 const strategy = form.strategy === 'both' ? 'mobile' : form.strategy;
                 location.hash = 'terminal';
-                sb.emit('terminal:run', { cmd: `${COMMAND} ${url} ${strategy}` });
+                sb.emit('terminal:run', { cmd: `${COMMAND} ${t.url} ${strategy}` });
             },
+        };
+
+        const flush = () => {
+            const p = pending;
+            pending = null;
+            if (!mounted) return;
+            if (p === 'run') run();
+            else if (p === 'focus') view.el.find('.ps-url').trigger('focus');
         };
 
         const mount = () => {
             view = sb.View({ el: '#view-pagespeed', template, events });
             mounted = true;
+            prefill();
             draw();
+            ticker = setInterval(paint, 1000);
+            // settings may not have been read yet: pick up the defaults, then act on any queued request
+            refreshCfg().then(() => {
+                if (!mounted) return;
+                if (prefill()) draw();
+                flush();
+            });
         };
         const unmount = () => {
             if (!mounted) return;
             mounted = false;
+            clearInterval(ticker);
+            ticker = null;
+            abortReason = 'user';
             if (controller) controller.abort();
             stopRun();
             view.destroy();
@@ -529,19 +778,28 @@ export default function register(FEAR) {
 
         return {
             load() {
+                refreshCfg();
                 sb.add('view:mount', (m) => { if (m.name === 'pagespeed') mount(); });
                 sb.add('route:start', (m) => { if (mounted && m.path !== 'pagespeed') unmount(); });
+                sb.add('settings:changed', (s) => {
+                    applyCfg(s);
+                    if (mounted) { if (prefill()) draw(); else paint(); }
+                });
                 // other views can start an audit: sb.emit('pagespeed:run', { url, strategy })
+                // If the view isn't mounted yet the request is queued and handled right after it mounts.
                 sb.add('pagespeed:run', (req) => {
-                    form.url = (req && req.url) || form.url;
-                    if (req && req.strategy) form.strategy = req.strategy;
+                    const url = req && req.url;
+                    if (url) { form.url = url; touched = true; }
+                    if (req && STRATEGIES.some(([v]) => v === req.strategy)) { form.strategy = req.strategy; touched = true; }
                     location.hash = 'pagespeed';
-                    return mounted ? run() : null;
+                    if (!mounted) { pending = url ? 'run' : 'focus'; return null; }
+                    if (url) return run();
+                    draw();
+                    view.el.find('.ps-url').trigger('focus');
+                    return null;
                 });
             },
             unload() { unmount(); },
         };
     });
 }
-
-

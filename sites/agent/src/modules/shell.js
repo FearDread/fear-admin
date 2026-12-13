@@ -9,7 +9,7 @@ const $ = window.jQuery;
 const ROUTES = [
     { name: 'overview', label: 'Overview', icon: 'layout-dashboard', sub: 'Agent health, modules and services' },
     { name: 'nginx', label: 'Nginx / DNS', icon: 'globe', sub: 'Vhosts, certificates and DNS health' },
-    { name: 'pagespeed', label: 'Page Audit', icon: 'gauge', sub: 'Lighthouse scores and Core Web Vitals' },
+    { name: 'pagespeed', label: 'Page Audit', icon: 'shield', sub: 'Lighthouse scores and Core Web Vitals' },
     { name: 'terminal', label: 'Terminal', icon: 'terminal', sub: 'Run agent commands' },
     { name: 'chat', label: 'AI Chat', icon: 'message-square', sub: 'Local model via Ollama' },
     { name: 'settings', label: 'Settings', icon: 'settings', sub: 'API, model and prompt' },
@@ -277,6 +277,8 @@ export default function register(FEAR) {
                     sb.add('session:changed', (s2) => { session = s2; renderStatus(); });
                     sb.add('agent:status', (s2) => { session.online = !!s2.online; renderStatus(); });
                     sb.add('llm:status', (s2) => { llm = s2.online; });
+                    // theme changed from the Settings view (or another tab)
+                    sb.add('settings:changed', (s2) => { if (s2 && s2.theme && s2.theme !== theme) { applyTheme(s2.theme); renderStatus(); } });
                     startRouter();
                 });
             },

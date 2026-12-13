@@ -1730,8 +1730,9 @@ select {
 
 .ps-running {
     display: flex;
-    gap: 0.8rem;
+    gap: 0.9rem;
     align-items: center;
+    padding: 16px 18px;
 }
 
 .ps-tabs {
@@ -1839,7 +1840,7 @@ select {
     word-break: break-all;
 }
 
-.ps-results > .panel, .ps-results > .cols {
+.ps-results > * + * {
     margin-top: 1rem;
 }
 
@@ -1889,3 +1890,62 @@ input:disabled {
     position: relative;
     z-index: 1;
 }
+
+/* settings + audit guard */
+.settings-form {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.settings-actions {
+    display: flex;
+    gap: 10px;
+}
+
+.ps-scores {
+    padding: 22px 16px 16px;
+}
+
+.ps-meta {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    gap: 6px 14px;
+    margin: 14px 0 0;
+    word-break: break-all;
+}
+
+.ps-guard {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    margin: 0;
+    padding: 8px 12px;
+    border-radius: var(--radius-lg);
+    background: var(--color-primary-soft);
+    color: var(--color-primary-ink);
+    font-size: var(--text-xs);
+}
+
+    .ps-guard.is-hold {
+        background: var(--color-warning-soft);
+        color: var(--warn-ink);
+    }
+
+.ps-bar {
+    flex: 0 0 72px;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--color-sunken);
+    overflow: hidden;
+}
+
+    .ps-bar::after {
+        content: "";
+        display: block;
+        height: 100%;
+        width: var(--w);
+        background: var(--color-warning);
+    }
