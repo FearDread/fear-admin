@@ -1949,3 +1949,302 @@ input:disabled {
         width: var(--w);
         background: var(--color-warning);
     }
+
+/* ---------------------------------------------------------------- animated cells (overview) */
+.fleet-head {
+    display: flex;
+    align-items: center;
+    gap: 22px;
+    padding: 16px 18px 6px;
+}
+
+.ring {
+    position: relative;
+    width: 96px;
+    height: 96px;
+    flex: none;
+}
+
+    .ring svg {
+        width: 100%;
+        height: 100%;
+        transform: rotate(-90deg);
+    }
+
+.ring-track {
+    fill: none;
+    stroke: var(--color-line-strong);
+    stroke-width: 7;
+    opacity: 0.55;
+}
+
+.ring-fill {
+    fill: none;
+    stroke: var(--color-ink-3);
+    stroke-width: 7;
+    stroke-linecap: round;
+}
+
+.ring.is-ok .ring-fill {
+    stroke: var(--color-primary);
+}
+
+.ring.is-warn .ring-fill {
+    stroke: var(--color-warning);
+}
+
+.ring.is-bad .ring-fill {
+    stroke: var(--color-danger);
+}
+
+.ring-n {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 1px;
+    font-family: var(--font-mono);
+    font-size: var(--text-xl);
+    font-weight: 500;
+    letter-spacing: -0.04em;
+    font-variant-numeric: tabular-nums;
+}
+
+    .ring-n small {
+        font-size: var(--text-xs);
+        color: var(--color-ink-3);
+        margin-top: 4px;
+    }
+
+.fleet-sum {
+    min-width: 0;
+}
+
+.fleet-line {
+    font-size: var(--text-lg);
+}
+
+.fleet-sum p {
+    margin: 4px 0 0;
+    font-size: var(--text-xs);
+    max-width: 52ch;
+}
+
+.fleet-groups {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 8px 18px 18px;
+}
+
+.fleet-group h3 {
+    margin: 0 0 8px;
+}
+
+.fleet-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 8px;
+}
+
+.cell {
+    --c: var(--color-ink-3);
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding: 10px 12px 10px 15px;
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface-2);
+    overflow: hidden;
+    min-width: 0;
+}
+
+    .cell::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        opacity: 0;
+        transition: opacity 0.2s;
+        background: radial-gradient(140px circle at var(--mx, 50%) var(--my, 50%), color-mix(in srgb, var(--c) 22%, transparent), transparent 70%);
+    }
+
+    .cell:hover::before {
+        opacity: 1;
+    }
+
+    .cell::after {
+        content: "";
+        position: absolute;
+        left: 0;
+        top: 0;
+        bottom: 0;
+        width: 3px;
+        background: var(--c);
+    }
+
+.cell-ok {
+    --c: var(--color-success);
+}
+
+.cell-warn {
+    --c: var(--color-warning);
+}
+
+.cell-bad {
+    --c: var(--color-danger);
+}
+
+    .cell-bad::after {
+        animation: cell-alert 1.6s ease-in-out infinite;
+    }
+
+.cell-name {
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.cell-score {
+    font-family: var(--font-mono);
+    font-size: var(--text-xl);
+    letter-spacing: -0.04em;
+    line-height: 1.1;
+    font-variant-numeric: tabular-nums;
+}
+
+.cell-state {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: var(--text-2xs);
+    color: var(--color-ink-2);
+    flex-wrap: wrap;
+}
+
+    .cell-state .dot {
+        width: 6px;
+        height: 6px;
+        background: var(--c);
+    }
+
+@keyframes cell-alert {
+    50% {
+        opacity: 0.35;
+    }
+}
+
+@keyframes cell-in {
+    from {
+        opacity: 0;
+        transform: translateY(8px) scale(0.96);
+    }
+}
+
+/* entrance: only on the first render that has data (the .anim class is set by overview.js) */
+.anim .cell {
+    animation: cell-in 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+    animation-delay: calc(var(--i, 0) * 35ms);
+}
+
+.anim .stat {
+    animation: rise 0.4s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+}
+
+    .anim .stat:nth-child(2) {
+        animation-delay: 40ms;
+    }
+
+    .anim .stat:nth-child(3) {
+        animation-delay: 80ms;
+    }
+
+    .anim .stat:nth-child(4) {
+        animation-delay: 120ms;
+    }
+
+    .anim .stat:nth-child(5) {
+        animation-delay: 160ms;
+    }
+
+    .anim .stat:nth-child(6) {
+        animation-delay: 200ms;
+    }
+
+.audit-trend {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    padding: 14px 16px 6px;
+}
+
+.spark {
+    flex: 1;
+    min-width: 0;
+    height: 56px;
+    overflow: visible;
+}
+
+.spark-line {
+    fill: none;
+    stroke: var(--color-primary);
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.spark-area {
+    fill: color-mix(in srgb, var(--color-primary) 12%, transparent);
+    stroke: none;
+}
+
+.spark-dot {
+    fill: var(--color-primary);
+}
+
+.audit-trend-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    align-items: flex-start;
+    flex: none;
+}
+
+.anim .spark-line {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    animation: spark-draw 1.1s 0.2s ease-out forwards;
+}
+
+.anim .spark-area, .anim .spark-dot {
+    animation: fade-in 0.6s 0.9s ease-out backwards;
+}
+
+@keyframes spark-draw {
+    to {
+        stroke-dashoffset: 0;
+    }
+}
+
+@keyframes fade-in {
+    from {
+        opacity: 0;
+    }
+}
+
+@media (max-width: 600px) {
+    .fleet-head {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+
+    .audit-trend {
+        flex-direction: column;
+        align-items: stretch;
+    }
+}
