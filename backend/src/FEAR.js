@@ -39,7 +39,7 @@ _________________________
         this.cloud = null;
         this.db = null;
         this.handler = null;
-        this.validator = null;
+        this.joi = null;
         this.logo = null;
         this.origins = [];
         this.corsConfig = null;
@@ -100,6 +100,9 @@ _________________________
         getValidator() {
             return this.validator;
         },
+        getJoi() {
+            return this.joi;
+        },
         getHandler() {
             return this.handler;
         },
@@ -159,7 +162,8 @@ _________________________
             this.cloud = require("./libs/cloud");
             this.db = require("./libs/db");
             this.handler = require("./libs/handler");
-            this.validator = require("./libs/validator");
+            this.joi = require("./libs/validator");
+            this.validator = this.joi;
             this.origins = this.getAllowedOrigins();
             this.corsConfig = this.getCorsConfig();
         },
@@ -456,6 +460,7 @@ _________________________
             router.getCloud = () => this.cloud;
             router.getEnvironment = () => this.env;
             router.getHandler = () => this.handler;
+            router.getJoi = () => this.joi;
             router.getValidator = () => this.validator;
             router.getAiAgent = () => this.agentService;
             router.getStripe = () => this.stripe;
