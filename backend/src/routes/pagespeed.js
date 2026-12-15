@@ -31,7 +31,7 @@ module.exports = (fear) => {
     );
 
     // POST /audit   { url, strategy?: "mobile"|"desktop", categories?: [...], locale?, full?: boolean }
-    router.post("/run", joi.validate(joi.schemas.pageSpeedRun), quota, guard((req, res) => {
+    router.post("/run", joi.validate(joi.schemas.pagespeedRun), quota, guard((req, res) => {
         const { url, strategy, categories, locale, full } = req.body || {};
 
         return pagespeed
@@ -40,7 +40,7 @@ module.exports = (fear) => {
     }));
 
     // POST /compare   { url, categories?, locale? }   mobile + desktop (counts as one request against the limit)
-    router.post("/compare", joi.validate(joi.schemas.pageSpeedCompare), quota, guard((req, res) => {
+    router.post("/compare", joi.validate(joi.schemas.pagespeedCompare), quota, guard((req, res) => {
         const { url, categories, locale } = req.body || {};
 
         return pagespeed
