@@ -6,7 +6,7 @@ module.exports = (fear) => {
     const router = fear.createRouter();
     const handler = fear.getHandler();
     const limit = fear.getRateLimiter();
-    const joi = fear.getValidator();
+    const joi = fear.getJoi();
 
     router.use(Auth.isAuthorized);
 

@@ -163,7 +163,7 @@ _________________________
             this.db = require("./libs/db");
             this.handler = require("./libs/handler");
             this.joi = require("./libs/validator");
-            this.validator = this.joi;
+            this.validator = require("./libs/validator");
             this.origins = this.getAllowedOrigins();
             this.corsConfig = this.getCorsConfig();
         },
