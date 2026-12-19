@@ -6,6 +6,8 @@
 import { esc } from '../lib/format.js';
 import { icon } from '../lib/icons.js';
 import { enhance, glassPointer, ago } from '../lib/cells.js';
+import { createFleetHealthModule } from '../lib/fleet.js';
+import { graphs } from '../lib/graphs.js';
 
 const $ = window.jQuery;
 const QUICK = ['status', 'version', 'service-list', 'ai-status', 'proxy-status', 'help'];
@@ -27,7 +29,6 @@ function auditSummary() {
     const now = Date.now();
     const hosts = readJson(AUDIT_GUARD_KEY, { hosts: {} }).hosts || {};
 
-    // latest audit per site
     const sites = [];
     const seen = new Set();
     list.forEach((h) => {
@@ -41,30 +42,33 @@ function auditSummary() {
     const scored = sites.filter((s) => s.score != null);
     const avg = scored.length ? Math.round(scored.reduce((a, s) => a + s.score, 0) / scored.length) : null;
     const today = list.filter((h) => now - h.at < 24 * 3600e3).length;
-    // chronological performance trend for the sparkline
     const trend = list.filter((h) => h.performance != null).slice(0, 12).reverse().map((h) => h.performance);
     return { list, sites, avg, today, trend };
 }
 
 export default function register(FEAR) {
-   // const icons = FEAR.registry.get('icons');
-
     FEAR.create('overview', (sb) => {
         let view = null;
         let mounted = false;
         let poll = null;
         let offPointer = null;
-        let data = null; // last /status payload
+        let stopGraphs = [];
+        let data = null;
         let session = { user: null, online: false };
         let error = '';
         let loading = false;
-        let introDone = false; // the entrance animation plays once, on the first render that has data
-        let intro = false;     // true only for that render
-        const shown = new Map(); // last animated value per count-up / ring key
+        let introDone = false;
+        let intro = false;
+        const shown = new Map();
 
         const toast = (type, text) => sb.emit('toast', { type, text }).catch(() => { });
 
-        /* ----- fleet: one cell per agent, module, service and audited site ----- */
+        const cleanupGraphs = () => {
+            while (stopGraphs.length) {
+                const stop = stopGraphs.pop();
+                if (typeof stop === 'function') stop();
+            }
+        };
 
         const buildFleet = (audits) => {
             const modules = Object.entries((data && data.modules) || {}).map(([n, m]) => {
@@ -88,7 +92,7 @@ export default function register(FEAR) {
             ].filter((g) => g.cells.length);
 
             const all = groups.flatMap((g) => g.cells);
-            const idle = all.filter((c) => c.state === 'idle').length; // stopped services: neutral, not counted as unhealthy
+            const idle = all.filter((c) => c.state === 'idle').length;
             const counted = all.filter((c) => c.state !== 'idle');
             const healthy = counted.filter((c) => c.state === 'ok').length;
             const pct = counted.length ? Math.round((healthy / counted.length) * 100) : null;
@@ -109,13 +113,7 @@ export default function register(FEAR) {
           <section class="card card-quiet fleet" aria-labelledby="ov-fleet">
             <h2 class="eyebrow" id="ov-fleet">Fleet health</h2>
             <div class="fleet-head">
-              <div class="ring is-${tone || 'none'}" role="img" aria-label="${f.pct == null ? 'No fleet data' : `${f.pct} percent healthy`}">
-                <svg viewBox="0 0 100 100" aria-hidden="true">
-                  <circle class="ring-track" cx="50" cy="50" r="44"/>
-                  <circle class="ring-fill js-ring" data-key="fleet" data-pct="${f.pct == null ? 0 : f.pct}" data-c="${RING_C.toFixed(1)}" cx="50" cy="50" r="44" style="stroke-dasharray:${f.pct == null ? 0 : ((RING_C * f.pct) / 100).toFixed(1)} ${RING_C.toFixed(1)}"/>
-                </svg>
-                <div class="ring-n">${f.pct == null ? '–' : `<span class="count-up" data-key="fleet-pct" data-value="${f.pct}">${f.pct}</span><small>%</small>`}</div>
-              </div>
+              <div id="fleet-health"></div>
               <div class="fleet-sum">
                 <div class="fleet-line"><strong class="mono">${f.healthy}</strong> of <strong class="mono">${f.total}</strong> healthy</div>
                 <p class="muted">${f.idle ? `${f.idle} stopped service${f.idle === 1 ? '' : 's'} not counted. ` : ''}A cell turns amber when something needs setup and red when it is down.</p>
@@ -131,9 +129,50 @@ export default function register(FEAR) {
           </section>`;
         };
 
+        const topologySection = () => {
+            const audits = auditSummary();
+            const fleet = buildFleet(audits);
+
+            return `
+            <section class="card card-quiet graph-card" aria-labelledby="ov-fleet-graph">
+              <h2 class="eyebrow row-between" id="ov-fleet-graph">
+                <span>Rack topology</span>
+                <span class="meta">Hover blades for CPU and RTT</span>
+              </h2>
+              <div class="graph-stage graph-stage-wide">
+                <canvas id="fleet-net" class="graph-canvas" role="img" aria-label="Edge, app fleet, and data tier rack topology"></canvas>
+              </div>
+            </section>
+          </section>
+
+            ${fleetCard(fleet)}
+
+                    <section class="graph-stack" aria-label="Live infrastructure graphs">
+            <div class="cols graph-cols">
+              <section class="card card-quiet graph-card" aria-labelledby="ov-net-graph">
+                <h2 class="eyebrow row-between" id="ov-net-graph">
+                  <span>Service mesh</span>
+                  <span class="meta">Drag nodes</span>
+                </h2>
+                <div class="graph-stage">
+                  <canvas id="net-graph" class="graph-canvas" role="img" aria-label="Interactive service dependency graph"></canvas>
+                </div>
+              </section>
+
+              <section class="card card-quiet graph-card" aria-labelledby="ov-globe-graph">
+                <h2 class="eyebrow row-between" id="ov-globe-graph">
+                  <span>Global edge routing</span>
+                  <span class="meta">Drag to rotate</span>
+                </h2>
+                <div class="graph-stage">
+                  <canvas id="globe-net" class="graph-canvas" role="img" aria-label="Rotating globe showing regional server links"></canvas>
+                </div>
+              </section>
+            </div>
+           `;
+        }
         /* ----- stat tiles ----- */
 
-        // numeric values count up; anything else (the "–" placeholder) is shown as is
         const stat = (key, ic, label, value, sub) => {
             const isNum = typeof value === 'number' && Number.isFinite(value);
             return `
@@ -230,14 +269,13 @@ export default function register(FEAR) {
 
         <div class="stat-grid">
           ${stat('modules', 'cpu', 'Modules loaded', num(s.modulesLoaded))}
-          ${stat('commands', 'terminal', 'Commands available', num(s.commandsAvailable))}
           ${stat('services', 'zap', 'Services running', num(s.servicesRunning), svcs.length ? `of ${svcs.length}` : '')}
           ${stat('history', 'activity', 'Commands run', num(s.commandHistory))}
           ${stat('perf', 'gauge', 'Avg performance', audits.avg == null ? '–' : audits.avg, audits.sites.length ? `across ${audits.sites.length} site${audits.sites.length === 1 ? '' : 's'}` : 'no audits yet')}
           ${stat('audits', 'clock', 'Audits today', audits.today, 'last 24 hours')}
         </div>
 
-        ${fleetCard(fleet)}
+        ${topologySection()}
 
         <div class="cols">
           <section class="card card-quiet" aria-labelledby="ov-mods">
@@ -273,14 +311,124 @@ export default function register(FEAR) {
       </div>`;
         };
 
+        const buildLiveFleetGraph = () => {
+            const nodes = [
+                {
+                    id: 'agent-core',
+                    label: 'fear-agent',
+                    tier: 0,
+                    status: session.online ? 'healthy' : 'down',
+                    cpu: session.online ? 32 : 0,
+                    rtt: session.online ? 'online' : 'offline',
+                },
+            ];
+
+            Object.entries((data && data.modules) || {}).slice(0, 5).forEach(([name, mod]) => {
+                const ready = mod && mod.status === 'ready';
+                const configured = !(mod && mod.configured === false);
+                const status = ready && configured ? 'healthy' : ready ? 'degraded' : 'down';
+                nodes.push({
+                    id: `mod-${name}`,
+                    label: (mod && mod.displayName) || name,
+                    tier: 1,
+                    status,
+                    cpu: status === 'healthy' ? 42 : status === 'degraded' ? 76 : 12,
+                    rtt: status === 'healthy' ? 'ready' : status === 'degraded' ? 'setup' : String((mod && mod.status) || 'down'),
+                });
+            });
+
+            Object.entries((data && data.services) || {}).slice(0, 5).forEach(([name, st]) => {
+                const running = st === 'running';
+                nodes.push({
+                    id: `svc-${name}`,
+                    label: name,
+                    tier: 2,
+                    status: running ? 'healthy' : 'degraded',
+                    cpu: running ? 36 : 8,
+                    rtt: String(st || 'stopped'),
+                    service: name,
+                    running,
+                });
+            });
+
+            return nodes.length > 1 ? { nodes } : null;
+        };
+        const buildLiveNetGraph = () => {
+            const entries = Object.entries((data && data.modules) || {}).slice(0, 6);
+            if (!entries.length) return null;
+
+            const nodes = [
+                {
+                    id: 'gateway',
+                    label: 'Gateway',
+                    tone: session.online ? 'primary' : 'bad',
+                },
+                ...entries.map(([name, mod]) => {
+                    const ready = mod && mod.status === 'ready';
+                    const configured = !(mod && mod.configured === false);
+                    return {
+                        id: `mod-${name}`,
+                        label: (mod && mod.displayName) || name,
+                        tone: ready && configured ? 'ok' : ready ? 'warn' : 'bad',
+                    };
+                }),
+            ];
+
+            return { nodes };
+        };
+
         const afterRender = () => {
+            cleanupGraphs();
+
             const root = $('#view-overview')[0];
+            const fleetHost = $('#fleet-health')[0];
+            /*
+            if (fleetHost) {
+                const fleetUi = createFleetHealthModule(fleetHost, [
+                    { id: 'ava', name: 'Ava', role: 'AI Receptionist', status: 'active', pending: 2, load: 48, lastCheck: '2026-12-19 13:45' },
+                    { id: 'remy', name: 'Remy', role: 'Inbox Agent', status: 'active', pending: 1, load: 54, lastCheck: '2026-12-19 13:45' },
+                    { id: 'nova', name: 'Nova', role: 'Sales Follow-up Agent', status: 'active', pending: 1, load: 62, lastCheck: '2026-12-19 13:44' },
+                    { id: 'iris', name: 'Iris', role: 'Meeting Prep Agent', status: 'active', pending: 0, load: 31, lastCheck: '2026-12-19 13:45' },
+                    { id: 'otto', name: 'Otto', role: 'Onboarding Agent', status: 'degraded', pending: 1, load: 81, lastCheck: '2026-12-19 13:42' },
+                    { id: 'sage', name: 'Sage', role: 'Account Health Agent', status: 'active', pending: 1, load: 39, lastCheck: '2026-12-19 13:45' },
+                    { id: 'atlas', name: 'Atlas', role: 'Insights Analyst', status: 'paused', pending: 0, load: 0, lastCheck: '2026-12-14 09:00' },
+                ], {
+                    onConfigure(member) {
+                        console.log('Configure:', member);
+                    },
+                });
+
+                fleetUi.pulse('ava');
+                fleetUi.setHighlight('iris');
+            }
+            */
+            let serviceBusy = false;
+
+            stopGraphs = [
+                graphs.net(buildLiveNetGraph()),
+                graphs.globe(),
+                graphs.fleet(buildLiveFleetGraph(), {
+                    async onToggleService(node) {
+                        if (serviceBusy || !node.service) return;
+                        serviceBusy = true;
+                        const to = node.running ? 'stop' : 'start';
+                        const res = await sb.fire('api:agent', {
+                            path: `/service/${to}`,
+                            method: 'POST',
+                            body: { service: node.service },
+                        });
+                        serviceBusy = false;
+                        toast(res.ok ? 'ok' : 'bad', res.ok ? `Service ${node.service}: ${to} requested` : res.message);
+                        refresh();
+                    },
+                }),
+            ];
+
             if (root) enhance(root, shown);
         };
 
         const draw = () => {
             if (!mounted) return;
-            // the intro plays on the first render that has data, and never again
             intro = !introDone && !!data;
             if (intro) introDone = true;
             Promise.resolve(view.render({})).then(afterRender);
@@ -307,7 +455,6 @@ export default function register(FEAR) {
                 toast(res.ok ? 'ok' : 'bad', res.ok ? `Service ${$b.data('svc')}: ${$b.data('to')} requested` : res.message);
                 refresh();
             },
-            // the Page audit module applies its own cooldown and hourly limits to this
             'click .btn-rerun': (e) => {
                 const h = auditSummary().list[Number($(e.currentTarget).data('i'))];
                 if (!h) return;
@@ -316,7 +463,6 @@ export default function register(FEAR) {
             },
         };
 
-        // another tab finished an audit
         const onStorage = (e) => { if (mounted && (e.key === AUDIT_HISTORY_KEY || e.key === AUDIT_GUARD_KEY)) draw(); };
 
         const mount = () => {
@@ -328,12 +474,15 @@ export default function register(FEAR) {
             window.addEventListener('storage', onStorage);
             draw();
             refresh();
+
             poll = sb.interval(() => (document.hidden ? null : refresh()), 15000);
             poll.promise.catch(() => { });
         };
+
         const unmount = () => {
             if (!mounted) return;
             mounted = false;
+            cleanupGraphs();
             poll && poll.stop();
             window.removeEventListener('storage', onStorage);
             if (offPointer) offPointer();
