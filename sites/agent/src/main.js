@@ -1,6 +1,8 @@
 // Boots the FEAR GUI framework, registers the modules and starts them.
 import { FEAR } from './gui/jquery_gui.js';
 import settings from './modules/settings.js';
+//import icons from "./modules/icons.js";
+import calendar from "./modules/calendar.js";
 import api from './modules/api.js';
 import overview from './modules/overview.js';
 import terminal from './modules/terminal.js';
@@ -16,7 +18,7 @@ FEAR.configure({ logLevel: 1 });
 [   settings,
     background,
     api, overview,
-    pagespeed, login,
+    pagespeed, login, calendar,
     nginx, terminal, chat,
     shell].forEach((register) => register(FEAR));
 
@@ -25,7 +27,7 @@ const order = ['settings',
     'login',
     'background',
     'api', 'overview',
-    'nginx', 'pagespeed',
+    'nginx', 'pagespeed', 'calendar',
     'terminal', 'chat', 'shell'];
 
 FEAR.utils.run.series(order.map((id) => () => FEAR.start(id)))

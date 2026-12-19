@@ -12,6 +12,8 @@ const ROUTES = [
     { name: 'pagespeed', label: 'Page Audit', icon: 'shield', sub: 'Lighthouse scores and Core Web Vitals' },
     { name: 'terminal', label: 'Terminal', icon: 'terminal', sub: 'Run agent commands' },
     { name: 'chat', label: 'AI Chat', icon: 'message-square', sub: 'Local model via Ollama' },
+    { name: 'calendar', label: 'Calendar', icon: 'calendar', sub: 'Track Events' },
+    { name: 'tasks', label: 'Tasks', icon: 'cog', sub: 'Track and complete tasks' },
     { name: 'settings', label: 'Settings', icon: 'settings', sub: 'API, model and prompt' },
 ];
 

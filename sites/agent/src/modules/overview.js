@@ -47,6 +47,8 @@ function auditSummary() {
 }
 
 export default function register(FEAR) {
+   // const icons = FEAR.registry.get('icons');
+
     FEAR.create('overview', (sb) => {
         let view = null;
         let mounted = false;
