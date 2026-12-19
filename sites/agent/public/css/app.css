@@ -11,7 +11,8 @@
 /* Fallbacks for tokens the template only defines inside .dark or a skin. :where() keeps specificity at 0
    so the template's own values always win. */
 :where(:root) {
-    --card-bg: color-mix(in srgb, var(--color-surface) 88%, transparent);
+    --card-bg: color-mix(in srgb, var(--color-surface) 78%, transparent);
+    --card-bg: rgba(0,0,0,.5) !important;
     --card-spot: var(--color-primary);
     --bracket: var(--color-primary);
     --glow-strength: 0.3;
