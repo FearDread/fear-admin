@@ -3,6 +3,7 @@ import { FEAR } from './gui/jquery_gui.js';
 import settings from './modules/settings.js';
 //import icons from "./modules/icons.js";
 import calendar from "./modules/calendar.js";
+import tasks from "./modules/tasks.js";
 import api from './modules/api.js';
 import overview from './modules/overview.js';
 import terminal from './modules/terminal.js';
@@ -16,7 +17,7 @@ import background from './modules/background.js';
 FEAR.configure({ logLevel: 1 });
 
 [   settings,
-    background,
+    background, tasks,
     api, overview,
     pagespeed, login, calendar,
     nginx, terminal, chat,
@@ -24,7 +25,7 @@ FEAR.configure({ logLevel: 1 });
 
 // View modules start before the shell: the shell's router mounts the first view as soon as it starts.
 const order = ['settings',
-    'login',
+    'login', 'tasks',
     'background',
     'api', 'overview',
     'nginx', 'pagespeed', 'calendar',
