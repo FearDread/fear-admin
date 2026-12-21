@@ -105,8 +105,8 @@ export default function register(FEAR) {
           <section class="panel"><h2>${icon('zap')} Fleet health</h2><div class="ng-plot"><canvas data-r="ring"></canvas></div></section>
         </div>
 
-        <section class="panel"><h2>${icon('globe')} Vhost topology</h2>
-          <div class="ng-plot"><canvas id="vhost-net" data-r="vhosts"></canvas></div></section>
+        <section class="panel graph-card ng-vhosts"><h2>${icon('globe')} Vhost topology</h2>
+          <div class="graph-stage"><canvas id="vhost-net" class="graph-canvas" data-r="vhosts" role="img" aria-label="Traffic from nginx to each vhost and its DNS target"></canvas></div></section>
         <section class="panel"><h2>${icon('shield')} Certificates</h2><div class="ng-body" data-r="certs"></div></section>
         <section class="panel"><h2>${icon('server')} Vhosts</h2><div class="ng-body"><div class="ng-hosts" data-r="hosts"></div></div></section>
         <section class="panel"><h2>${icon('circle-alert')} Events</h2><ul class="ng-ev" data-r="events"></ul></section>

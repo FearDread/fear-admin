@@ -3182,3 +3182,15 @@ input:disabled {
         height: 340px;
     }
 }
+
+/* ---------------------------------------------------------------- nginx vhost graph */
+/* The boxes have fixed widths, so narrow screens scroll instead of overlapping. */
+.ng-vhosts .graph-stage {
+    overflow-x: auto;
+    overflow-y: hidden;
+}
+
+#vhost-net {
+    min-width: 600px;
+    cursor: default;
+}

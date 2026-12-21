@@ -620,6 +620,7 @@ export const graphs = {
         };
 
         let items = normalizeHosts(payload);
+        const mono = getComputedStyle(document.documentElement).getPropertyValue('--font-mono').trim() || 'ui-monospace, monospace';
 
         function resize() {
             const dpr = window.devicePixelRatio || 1;
@@ -631,8 +632,15 @@ export const graphs = {
             ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         }
 
+        // Grow the stage so vhost boxes never overlap (46px box + 12px gap per row).
+        const fit = () => {
+            if (canvas.parentElement) canvas.parentElement.style.minHeight = `${80 + Math.max(0, items.length - 1) * 58}px`;
+        };
+        fit();
         resize();
-        window.addEventListener('resize', resize);
+        // Watches the canvas itself: window resize misses sidebar collapse and height changes.
+        const sizeWatch = new ResizeObserver(resize);
+        sizeWatch.observe(canvas);
 
         const colorForState = (state) => {
             if (state === 'down') return palette.bad;
@@ -702,7 +710,7 @@ export const graphs = {
 
             if (!nodes.length) {
                 ctx.fillStyle = palette.ink3;
-                ctx.font = '12px ui-monospace, SFMono-Regular, monospace';
+                ctx.font = `12px ${mono}`;
                 ctx.textAlign = 'center';
                 ctx.textBaseline = 'middle';
                 ctx.fillText('No vhost snapshot loaded yet', width / 2, height / 2);
@@ -774,10 +782,10 @@ export const graphs = {
             drawBox(ing.x, ing.y, 84, 52, 10, palette.surface, palette.primary);
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
-            ctx.font = '600 12px ui-monospace, SFMono-Regular, monospace';
+            ctx.font = `600 12px ${mono}`;
             ctx.fillStyle = palette.ink;
             ctx.fillText('nginx', ing.x, ing.y - 7);
-            ctx.font = '10px ui-monospace, SFMono-Regular, monospace';
+            ctx.font = `10px ${mono}`;
             ctx.fillStyle = palette.ink2;
             ctx.fillText(`${nodes.length} vhosts`, ing.x, ing.y + 10);
 
@@ -791,21 +799,21 @@ export const graphs = {
                 hitBoxes.push({ x: vhostX - vw / 2, y: n.vy - vh / 2, w: vw, h: vh, item: v });
 
                 ctx.textAlign = 'left';
-                ctx.font = '600 11px ui-monospace, SFMono-Regular, monospace';
+                ctx.font = `600 11px ${mono}`;
                 ctx.fillStyle = palette.ink;
-                ctx.fillText(v.label, vhostX - vw / 2 + 10, n.vy - 8);
+                ctx.fillText(v.label, vhostX - vw / 2 + 10, n.vy - 8, vw - 20);
 
-                ctx.font = '10px ui-monospace, SFMono-Regular, monospace';
+                ctx.font = `10px ${mono}`;
                 ctx.fillStyle = palette.ink2;
                 const msTxt = v.ms != null ? `${v.ms}ms` : '-';
                 const certTxt = v.certDays != null ? ` · ${v.certDays}d` : '';
-                ctx.fillText(`${msTxt} · ${v.proto}${certTxt}`, vhostX - vw / 2 + 10, n.vy + 9);
+                ctx.fillText(`${msTxt} · ${v.proto}${certTxt}`, vhostX - vw / 2 + 10, n.vy + 9, vw - 20);
 
                 drawBox(dnsX, n.vy, 132, 32, 16, palette.surface, palette.line);
                 ctx.textAlign = 'center';
-                ctx.font = '10px ui-monospace, SFMono-Regular, monospace';
+                ctx.font = `10px ${mono}`;
                 ctx.fillStyle = palette.ink2;
-                ctx.fillText(v.target, dnsX, n.vy);
+                ctx.fillText(v.target, dnsX, n.vy, 116);
             });
 
             rafId = requestAnimationFrame(render);
@@ -816,13 +824,14 @@ export const graphs = {
         const cleanup = () => {
             cancelAnimationFrame(rafId);
             stopTheme();
-            window.removeEventListener('resize', resize);
+            sizeWatch.disconnect();
             canvas.removeEventListener('click', onClick);
             canvas.removeEventListener('pointermove', onMove);
         };
 
         cleanup.update = (nextPayload) => {
             items = normalizeHosts(nextPayload);
+            fit();
         };
 
         return cleanup;
