@@ -1,8 +1,8 @@
 // Framework note: broker handlers must declare ONE plain parameter, e.g. (req) => ...
 // utils.hasArgs() counts "(a, b, c)" and treats 3+ as a node-style callback, and it only
 // looks at the first parenthesis group, so destructured/default params confuse it.
-import { esc } from '../lib/format.js';
-import { icon } from '../lib/icons.js';
+import { esc } from '../../lib/format.js';
+import { icon } from '../../lib/icons.js';
 
 const $ = window.jQuery;
 const KEY = 'fear.agent.settings.v1';

@@ -1,5 +1,5 @@
-import { esc } from '../lib/format.js';
-import { icon } from '../lib/icons.js';
+import { esc } from '../../lib/format.js';
+import { icon } from '../../lib/icons.js';
 
 const $ = window.jQuery;
 

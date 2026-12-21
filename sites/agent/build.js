@@ -22,6 +22,23 @@ const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 function requireExists(p, hint) {
     if (!fs.existsSync(p)) throw new Error(`Missing ${path.relative(ROOT, p)} (${hint})`);
 }
+// esbuild bundles whatever matches the import paths in main.js when it builds, and only fails in the
+// browser if a name is missing. Check main.js's MODULES list against the folder first.
+function checkModules() {
+    const dir = path.join(SRC, 'modules');
+    requireExists(dir, 'modules imported by main.js');
+    fs.mkdirSync(path.join(dir, 'core'), { recursive: true }); // esbuild fails if the folder is absent
+
+    const list = fs.readFileSync(path.join(SRC, 'main.js'), 'utf8').match(/const MODULES\s*=\s*\[([^\]]*)\]/);
+    if (!list) throw new Error('No MODULES array found in src/main.js');
+
+    const read = (d) => (fs.existsSync(d) ? fs.readdirSync(d) : []);
+    const files = [...read(path.join(dir, 'core')), ...read(dir)];
+    const missing = [...list[1].matchAll(/['"]([\w-]+)['"]/g)].map((m) => `${m[1]}.js`).filter((f) => !files.includes(f));
+    if (missing.length) {
+        throw new Error(`Not in src/modules/core/ or src/modules/: ${missing.join(', ')}\nFound: ${files.join(', ') || '(empty)'}`);
+    }
+}
 function cleanBuild() {
     fs.rmSync(OUT, { recursive: true, force: true });
     fs.mkdirSync(OUT, { recursive: true });
@@ -124,6 +141,8 @@ function writeManifest(manifest) {
 async function build() {
     requireExists(path.join(PUB, 'index.html'), 'SPA page shell');
     requireExists(path.join(SRC, 'main.js'), 'SPA bundle entry point');
+
+    checkModules();
 
     cleanBuild();
     copyPublic();

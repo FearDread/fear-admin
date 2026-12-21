@@ -2,7 +2,7 @@
 // app (inert) behind it, and releases it when session:changed reports a signed-in admin.
 // Auth itself lives in the api module: api:login / api:logout / api:init.
 // Markup follows the index-D1DfO-qg.css template (.card, .bg-grid, brand mark shared with the shell).
-import { icon } from '../lib/icons.js';
+import { icon } from '../../lib/icons.js';
 
 const $ = window.jQuery;
 

@@ -2,8 +2,8 @@
 //
 // Handlers always RESOLVE with { ok, status, data, message }: broker.fire() swallows a rejected
 // handler and replaces its error with a generic "All tasks failed", which would lose the HTTP status.
-import { EMAIL_PATTERN } from '../lib/format.js';
-import { crud } from "../lib/crud.js";
+import { EMAIL_PATTERN } from '../../lib/format.js';
+import { crud } from "../../lib/crud.js";
 export default function register(FEAR) {
   FEAR.create('api', (sb) => {
     let cfg = { apiRoot: '' };
