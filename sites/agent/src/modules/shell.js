@@ -1,6 +1,3 @@
-// shell: app frame, hash router, command palette, sign-in dialog, toasts, theme.
-// Markup follows the index-D1DfO-qg.css template: .glass-bar header, .glass-control search, .live-dot status,
-// .card spotlight, and the template's `.dark` class on <html> for theming.
 import { esc } from '../lib/format.js';
 import { icon } from '../lib/icons.js';
 
@@ -22,6 +19,7 @@ export default function register(FEAR) {
         let router = null;
         let session = { user: null, online: false };
         let llm = null;
+        let fleet = null;
         let palItems = [];
         let palSel = 0;
         let lastFocus = null;
@@ -56,6 +54,7 @@ export default function register(FEAR) {
           <header class="top glass-bar">
             <div class="top-title"><h1 data-title></h1><span class="muted" data-sub></span></div>
             <span class="spacer"></span>
+            <a class="pill" href="#overview" data-pill-fleet style="display:none"></a>
             <span class="pill" data-pill-agent></span>
             <button type="button" class="icon-btn" data-action="theme" title="Switch theme" aria-label="Switch theme" data-theme-btn></button>
             <button type="button" class="kbd-btn glass-control" data-action="palette" title="Command palette">${icon('search')}<span>Search or run…</span><kbd>Ctrl K</kbd></button>
@@ -98,6 +97,15 @@ export default function register(FEAR) {
             $('[data-theme-btn]').html(icon(theme === 'dark' ? 'sun' : 'moon'));
         };
 
+        const renderFleet = () => {
+            const $p = $('[data-pill-fleet]');
+            if (!fleet) return $p.hide();
+            const tone = fleet.score >= 90 ? 'ok' : fleet.score >= 60 ? 'warn' : 'bad';
+            $p.attr({ class: `pill pill-${tone}`, title: `${fleet.up} of ${fleet.total} healthy, as of ${new Date(fleet.at).toLocaleTimeString()}` })
+                .html(`<i class="dot"></i>Fleet ${fleet.score}%`)
+                .show();
+        };
+
         const toast = (t) => {
             const $t = $(`<div class="toast toast-${t.type || 'ok'}">${icon(t.type === 'bad' ? 'circle-alert' : 'check')}<span>${esc(t.text)}</span></div>`);
             $('.toasts').append($t);
@@ -109,6 +117,7 @@ export default function register(FEAR) {
 
         const buildItems = () => [
             ...ROUTES.map((r) => ({ group: 'Go to', label: r.label, hint: r.sub, ic: r.icon, run: () => go(r.name) })),
+            ...(fleet ? [{ group: 'Go to', label: 'Fleet health', hint: `${fleet.up} of ${fleet.total} healthy`, ic: 'cpu', run: () => go('overview') }] : []),
             ...['status', 'version', 'service-list', 'ai-status', 'help'].map((c) => ({ group: 'Run', label: c, hint: 'in terminal', ic: 'play', run: () => runCmd(c) })),
             { group: 'Nginx', label: 'Run nginx check', hint: 'probe every vhost now', ic: 'globe', run: () => { go('nginx'); sb.emit('nginx:check'); } },
             { group: 'Page audit', label: 'Audit a page', hint: 'Lighthouse + Core Web Vitals', ic: 'gauge', run: () => runAudit() },
@@ -220,8 +229,14 @@ export default function register(FEAR) {
                     e.preventDefault();
                     const $f = $(e.currentTarget);
                     const $b = $f.find('[type=submit]').prop('disabled', true);
-                    const res = await sb.fire('api:login', { email: $f.find('[name=email]').val(), password: $f.find('[name=password]').val() });
-                    $b.prop('disabled', false);
+                    sb.emit('loading:show', { id: 'login', text: 'Signing in…' }).catch(() => { });
+                    let res;
+                    try {
+                        res = await sb.fire('api:login', { email: $f.find('[name=email]').val(), password: $f.find('[name=password]').val() });
+                    } finally {
+                        sb.emit('loading:hide', { id: 'login' }).catch(() => { });
+                        $b.prop('disabled', false);
+                    }
                     if (!res.ok) return $f.find('.form-error').text(res.message);
                     closeLogin();
                     toast({ type: 'ok', text: `Signed in as ${res.user.email}` });
@@ -278,6 +293,8 @@ export default function register(FEAR) {
                     sb.add('router:rendered', (m) => onRendered(m));
                     sb.add('session:changed', (s2) => { session = s2; renderStatus(); });
                     sb.add('agent:status', (s2) => { session.online = !!s2.online; renderStatus(); });
+                    sb.add('fleet:summary', (f) => { fleet = f.online && f.total ? f : null; renderFleet(); });
+                    sb.add('fleet:configure', (m) => go(m.kind === 'site' ? 'pagespeed' : m.kind === 'service' ? 'terminal' : 'settings'));
                     sb.add('llm:status', (s2) => { llm = s2.online; });
                     // theme changed from the Settings view (or another tab)
                     sb.add('settings:changed', (s2) => { if (s2 && s2.theme && s2.theme !== theme) { applyTheme(s2.theme); renderStatus(); } });

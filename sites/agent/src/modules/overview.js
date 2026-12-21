@@ -1,12 +1,6 @@
-// overview: agent health, fleet health, modules, services, recent audits and one-click commands.
-// Markup uses the index-D1DfO-qg.css template: .card / .card-quiet, .eyebrow headings, .live-dot, .meta.
-// Animated cells (count-up numbers, sweeping ring, staggered fleet cells, sparkline) come from lib/cells.js,
-// which is ported from faivra.js. They play once, on the first render that has data, and after that only
-// the numbers that actually changed animate, so the 15-second refresh never replays the intro.
 import { esc } from '../lib/format.js';
 import { icon } from '../lib/icons.js';
 import { enhance, glassPointer, ago } from '../lib/cells.js';
-import { createFleetHealthModule } from '../lib/fleet.js';
 import { graphs } from '../lib/graphs.js';
 
 const $ = window.jQuery;
@@ -70,69 +64,7 @@ export default function register(FEAR) {
             }
         };
 
-        const buildFleet = (audits) => {
-            const modules = Object.entries((data && data.modules) || {}).map(([n, m]) => {
-                const ready = m.status === 'ready';
-                return { name: m.displayName || n, state: ready && m.configured !== false ? 'ok' : ready ? 'warn' : 'bad', label: ready && m.configured === false ? 'not configured' : String(m.status || 'unknown') };
-            });
-            const services = Object.entries((data && data.services) || {}).map(([n, st]) => (
-                { name: n, state: st === 'running' ? 'ok' : 'idle', label: String(st) }));
-            const sites = audits.sites.map((s) => ({
-                name: s.host,
-                state: s.paused ? 'warn' : grade(s.score) || 'idle',
-                label: s.paused ? 'audits paused' : s.strategy,
-                score: s.score,
-                at: s.at,
-            }));
-            const groups = [
-                { title: 'Agent', cells: [{ name: 'FEAR agent', state: session.online ? 'ok' : 'bad', label: session.online ? 'connected' : 'offline' }] },
-                { title: 'Modules', cells: modules },
-                { title: 'Services', cells: services },
-                { title: 'Sites', cells: sites },
-            ].filter((g) => g.cells.length);
-
-            const all = groups.flatMap((g) => g.cells);
-            const idle = all.filter((c) => c.state === 'idle').length;
-            const counted = all.filter((c) => c.state !== 'idle');
-            const healthy = counted.filter((c) => c.state === 'ok').length;
-            const pct = counted.length ? Math.round((healthy / counted.length) * 100) : null;
-            return { groups, healthy, total: counted.length, idle, pct };
-        };
-
-        const cell = (c, i) => `
-          <div class="cell cell-${c.state}" style="--i:${i}">
-            <span class="cell-name" title="${esc(c.name)}">${esc(c.name)}</span>
-            ${c.score != null ? `<span class="cell-score">${esc(c.score)}</span>` : ''}
-            <span class="cell-state"><i class="dot"></i>${esc(c.label)}${c.at ? ` <span class="meta">${esc(ago(c.at))}</span>` : ''}</span>
-          </div>`;
-
-        const fleetCard = (f) => {
-            const tone = f.pct == null ? '' : f.pct >= 90 ? 'ok' : f.pct >= 60 ? 'warn' : 'bad';
-            let n = 0;
-            return `
-          <section class="card card-quiet fleet" aria-labelledby="ov-fleet">
-            <h2 class="eyebrow" id="ov-fleet">Fleet health</h2>
-            <div class="fleet-head">
-              <div id="fleet-health"></div>
-              <div class="fleet-sum">
-                <div class="fleet-line"><strong class="mono">${f.healthy}</strong> of <strong class="mono">${f.total}</strong> healthy</div>
-                <p class="muted">${f.idle ? `${f.idle} stopped service${f.idle === 1 ? '' : 's'} not counted. ` : ''}A cell turns amber when something needs setup and red when it is down.</p>
-              </div>
-            </div>
-            <div class="fleet-groups">
-              ${f.groups.length ? f.groups.map((g) => `
-              <div class="fleet-group">
-                <h3 class="meta">${esc(g.title)}</h3>
-                <div class="fleet-grid">${g.cells.map((c) => cell(c, n++)).join('')}</div>
-              </div>`).join('') : '<p class="muted">Connect the agent to see its modules and services.</p>'}
-            </div>
-          </section>`;
-        };
-
         const topologySection = () => {
-            const audits = auditSummary();
-            const fleet = buildFleet(audits);
-
             return `
             <section class="card card-quiet graph-card" aria-labelledby="ov-fleet-graph">
               <h2 class="eyebrow row-between" id="ov-fleet-graph">
@@ -143,11 +75,10 @@ export default function register(FEAR) {
                 <canvas id="fleet-net" class="graph-canvas" role="img" aria-label="Edge, app fleet, and data tier rack topology"></canvas>
               </div>
             </section>
-          </section>
 
-            ${fleetCard(fleet)}
+            <div id="fleet-health"></div>
 
-                    <section class="graph-stack" aria-label="Live infrastructure graphs">
+            <section class="graph-stack" aria-label="Live infrastructure graphs">
             <div class="cols graph-cols">
               <section class="card card-quiet graph-card" aria-labelledby="ov-net-graph">
                 <h2 class="eyebrow row-between" id="ov-net-graph">
@@ -169,8 +100,8 @@ export default function register(FEAR) {
                 </div>
               </section>
             </div>
-           `;
-        }
+            </section>`;
+        };
         /* ----- stat tiles ----- */
 
         const stat = (key, ic, label, value, sub) => {
@@ -239,7 +170,6 @@ export default function register(FEAR) {
             const svcs = Object.entries((data && data.services) || {});
             const offline = !session.online;
             const audits = auditSummary();
-            const fleet = buildFleet(audits);
             const num = (x) => (x != null ? x : '–');
 
             return `
@@ -377,31 +307,19 @@ export default function register(FEAR) {
             return { nodes };
         };
 
+        const publishFleet = () => sb.emit('fleet:update', {
+            online: session.online,
+            modules: (data && data.modules) || {},
+            services: (data && data.services) || {},
+            sites: auditSummary().sites,
+        }).catch(() => { });
+
         const afterRender = () => {
             cleanupGraphs();
 
             const root = $('#view-overview')[0];
-            const fleetHost = $('#fleet-health')[0];
-            /*
-            if (fleetHost) {
-                const fleetUi = createFleetHealthModule(fleetHost, [
-                    { id: 'ava', name: 'Ava', role: 'AI Receptionist', status: 'active', pending: 2, load: 48, lastCheck: '2026-12-19 13:45' },
-                    { id: 'remy', name: 'Remy', role: 'Inbox Agent', status: 'active', pending: 1, load: 54, lastCheck: '2026-12-19 13:45' },
-                    { id: 'nova', name: 'Nova', role: 'Sales Follow-up Agent', status: 'active', pending: 1, load: 62, lastCheck: '2026-12-19 13:44' },
-                    { id: 'iris', name: 'Iris', role: 'Meeting Prep Agent', status: 'active', pending: 0, load: 31, lastCheck: '2026-12-19 13:45' },
-                    { id: 'otto', name: 'Otto', role: 'Onboarding Agent', status: 'degraded', pending: 1, load: 81, lastCheck: '2026-12-19 13:42' },
-                    { id: 'sage', name: 'Sage', role: 'Account Health Agent', status: 'active', pending: 1, load: 39, lastCheck: '2026-12-19 13:45' },
-                    { id: 'atlas', name: 'Atlas', role: 'Insights Analyst', status: 'paused', pending: 0, load: 0, lastCheck: '2026-12-14 09:00' },
-                ], {
-                    onConfigure(member) {
-                        console.log('Configure:', member);
-                    },
-                });
-
-                fleetUi.pulse('ava');
-                fleetUi.setHighlight('iris');
-            }
-            */
+            publishFleet();
+            sb.emit('fleet:attach', { slot: '#fleet-health' }).catch(() => { });
             let serviceBusy = false;
 
             stopGraphs = [
@@ -434,20 +352,28 @@ export default function register(FEAR) {
             Promise.resolve(view.render({})).then(afterRender);
         };
 
-        const refresh = async () => {
+        const spinner = (on) => sb.emit(on ? 'loading:show' : 'loading:hide', { id: 'overview', text: 'Checking the agent…' }).catch(() => { });
+
+        // manual = the Refresh button. Background polls stay quiet once there is data.
+        const refresh = async (manual = false) => {
             if (loading) return;
+            if (manual || !data) spinner(true);
             loading = true;
             draw();
-            const [res, ses] = await Promise.all([sb.fire('api:agent', { path: '/status' }), sb.fire('session:get')]);
-            session = ses;
-            if (res.ok && res.data.initialized !== false) { data = res.data; error = ''; }
-            else { data = res.ok ? null : data; error = res.ok ? 'The agent has not been initialised.' : res.message; }
-            loading = false;
-            draw();
+            try {
+                const [res, ses] = await Promise.all([sb.fire('api:agent', { path: '/status' }), sb.fire('session:get')]);
+                session = ses;
+                if (res.ok && res.data.initialized !== false) { data = res.data; error = ''; }
+                else { data = res.ok ? null : data; error = res.ok ? 'The agent has not been initialised.' : res.message; }
+            } finally {
+                loading = false;
+                spinner(false);
+                draw();
+            }
         };
 
         const events = {
-            'click .btn-refresh': () => refresh(),
+            'click .btn-refresh': () => refresh(true),
             'click .btn-cmd': (e) => { location.hash = 'terminal'; sb.emit('terminal:run', { cmd: String($(e.currentTarget).data('cmd')) }); },
             'click .btn-svc': async (e) => {
                 const $b = $(e.currentTarget).prop('disabled', true);
@@ -482,6 +408,7 @@ export default function register(FEAR) {
         const unmount = () => {
             if (!mounted) return;
             mounted = false;
+            spinner(false);
             cleanupGraphs();
             poll && poll.stop();
             window.removeEventListener('storage', onStorage);

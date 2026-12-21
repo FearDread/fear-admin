@@ -8,17 +8,19 @@ import api from './modules/api.js';
 import overview from './modules/overview.js';
 import terminal from './modules/terminal.js';
 import chat from './modules/chat.js';
+import fleet from './modules/fleet.js';
 import nginx from './modules/nginx.js';
 import shell from './modules/shell.js';
 import login from './modules/login.js';
+import loader from './modules/loader.js';
 import pagespeed from "./modules/pagespeed.js";
 import background from './modules/background.js';
 
 FEAR.configure({ logLevel: 1 });
 
-[   settings,
+[   settings, fleet,
     background, tasks,
-    api, overview,
+    api, overview, loader,
     pagespeed, login, calendar,
     nginx, terminal, chat,
     shell].forEach((register) => register(FEAR));
@@ -26,8 +28,8 @@ FEAR.configure({ logLevel: 1 });
 // View modules start before the shell: the shell's router mounts the first view as soon as it starts.
 const order = ['settings',
     'login', 'tasks',
-    'background',
-    'api', 'overview',
+    'background', 'fleet',
+    'api', 'overview', 'loading',
     'nginx', 'pagespeed', 'calendar',
     'terminal', 'chat', 'shell'];
 
