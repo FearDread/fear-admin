@@ -570,6 +570,263 @@ export const graphs = {
             window.removeEventListener('pointerup', onUp);
         };
     },
+    // Append inside `export const graphs = { ... }` in graphs.js
+    vhosts: (payload, options = {}) => {
+        const canvas = options.canvas || document.getElementById('vhost-net');
+        if (!canvas) {
+            const noop = () => { };
+            noop.update = () => { };
+            return noop;
+        }
+        const ctx = canvas.getContext('2d');
+        const onSelect = typeof options.onSelect === 'function' ? options.onSelect : null;
+
+        let palette = readPalette();
+        const stopTheme = observeTheme(() => {
+            palette = readPalette();
+        });
+
+        let width = 820;
+        let height = 340;
+        let rafId = 0;
+        let lastTs = performance.now();
+        let pulses = [];
+        let spawnAccum = [];
+        let hitBoxes = [];
+
+        const normalizeHosts = (input) => {
+            const hostsObj = (input && input.hosts) || input || {};
+            return Object.entries(hostsObj).map(([name, h]) => {
+                const probeOk = (p) => p && p.ok && p.status < 500;
+                const ok = !!(probeOk(h.http) && (!h.https || probeOk(h.https)));
+                const activeProbe = h.https && h.https.ok ? h.https : (h.http && h.http.ok ? h.http : null);
+                const ms = activeProbe ? activeProbe.ms : null;
+                const certDays = h.cert && h.cert.ok ? h.cert.daysLeft : null;
+                const target = (h.dns && Array.isArray(h.dns.A) && h.dns.A[0]) || 'no A record';
+                const proto = h.https ? `HTTPS ${h.https.ok ? h.https.status : h.https.error}` : `HTTP ${h.http ? (h.http.ok ? h.http.status : h.http.error) : '-'}`;
+                const state = !ok ? 'down' : (certDays != null && certDays <= 14) || (ms != null && ms >= 400) ? 'warn' : 'ok';
+
+                return {
+                    host: name,
+                    label: shortLabel(name, 22),
+                    target: shortLabel(target, 16),
+                    ms,
+                    certDays,
+                    proto,
+                    state,
+                    raw: h,
+                };
+            });
+        };
+
+        let items = normalizeHosts(payload);
+
+        function resize() {
+            const dpr = window.devicePixelRatio || 1;
+            const rect = canvas.getBoundingClientRect();
+            width = Math.max(300, rect.width || 820);
+            height = Math.max(220, rect.height || 340);
+            canvas.width = Math.round(width * dpr);
+            canvas.height = Math.round(height * dpr);
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+
+        resize();
+        window.addEventListener('resize', resize);
+
+        const colorForState = (state) => {
+            if (state === 'down') return palette.bad;
+            if (state === 'warn') return palette.warn;
+            return palette.ok;
+        };
+
+        const cubicPoint = (p0, p1, p2, p3, t) => {
+            const u = 1 - t;
+            return {
+                x: u * u * u * p0.x + 3 * u * u * t * p1.x + 3 * u * t * t * p2.x + t * t * t * p3.x,
+                y: u * u * u * p0.y + 3 * u * u * t * p1.y + 3 * u * t * t * p2.y + t * t * t * p3.y,
+            };
+        };
+
+        const drawBox = (x, y, w, h, r, fill, stroke) => {
+            ctx.beginPath();
+            ctx.roundRect(x - w / 2, y - h / 2, w, h, r);
+            ctx.fillStyle = fill;
+            ctx.fill();
+            ctx.lineWidth = 1.25;
+            ctx.strokeStyle = stroke;
+            ctx.stroke();
+        };
+
+        const onClick = (e) => {
+            if (!onSelect) return;
+            const r = canvas.getBoundingClientRect();
+            const mx = e.clientX - r.left;
+            const my = e.clientY - r.top;
+            const hit = hitBoxes.find((b) => mx >= b.x && mx <= b.x + b.w && my >= b.y && my <= b.y + b.h);
+            if (hit) onSelect(hit.item);
+        };
+
+        const onMove = (e) => {
+            if (!onSelect) return;
+            const r = canvas.getBoundingClientRect();
+            const mx = e.clientX - r.left;
+            const my = e.clientY - r.top;
+            const hit = hitBoxes.some((b) => mx >= b.x && mx <= b.x + b.w && my >= b.y && my <= b.y + b.h);
+            canvas.style.cursor = hit ? 'pointer' : 'default';
+        };
+
+        canvas.addEventListener('click', onClick);
+        canvas.addEventListener('pointermove', onMove);
+
+        function render(now = 0) {
+            const dt = Math.min(0.05, (now - lastTs) / 1000);
+            lastTs = now;
+
+            ctx.fillStyle = palette.sunken;
+            ctx.fillRect(0, 0, width, height);
+
+            const ing = { x: Math.max(66, width * 0.12), y: height * 0.5 };
+            const vhostX = width * 0.49;
+            const dnsX = Math.min(width - 84, width * 0.85);
+            const count = Math.max(1, items.length);
+            const padY = 40;
+            const spanY = Math.max(1, height - padY * 2);
+
+            const nodes = items.map((item, i) => ({
+                item,
+                vy: count === 1 ? height * 0.5 : padY + (spanY * i) / (count - 1),
+            }));
+
+            hitBoxes = [];
+
+            if (!nodes.length) {
+                ctx.fillStyle = palette.ink3;
+                ctx.font = '12px ui-monospace, SFMono-Regular, monospace';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('No vhost snapshot loaded yet', width / 2, height / 2);
+                rafId = requestAnimationFrame(render);
+                return;
+            }
+
+            nodes.forEach((n, idx) => {
+                const ms = n.item.ms != null ? n.item.ms : 300;
+                const rate = Math.max(0.35, Math.min(2.4, 240 / Math.max(40, ms)));
+                spawnAccum[idx] = (spawnAccum[idx] || 0) + dt * rate;
+                if (spawnAccum[idx] >= 1 && n.item.state !== 'down') {
+                    spawnAccum[idx] -= 1;
+                    pulses.push({
+                        idx,
+                        stage: 0,
+                        t: 0,
+                        speed: 0.7 + Math.min(1.2, 160 / Math.max(40, ms)),
+                        color: colorForState(n.item.state),
+                    });
+                }
+
+                const midX = (ing.x + vhostX) * 0.5;
+                ctx.strokeStyle = n.item.state === 'down' ? palette.bad : palette.line;
+                ctx.lineWidth = 1.4;
+                ctx.beginPath();
+                ctx.moveTo(ing.x + 42, ing.y);
+                ctx.bezierCurveTo(midX, ing.y, midX, n.vy, vhostX - 92, n.vy);
+                ctx.stroke();
+
+                ctx.beginPath();
+                ctx.moveTo(vhostX + 92, n.vy);
+                ctx.lineTo(dnsX - 66, n.vy);
+                ctx.stroke();
+            });
+
+            pulses = pulses.filter((p) => {
+                const n = nodes[p.idx];
+                if (!n) return false;
+                p.t += dt * p.speed;
+                if (p.t >= 1) {
+                    if (p.stage === 0) {
+                        p.stage = 1;
+                        p.t = 0;
+                    } else {
+                        return false;
+                    }
+                }
+
+                let pt;
+                if (p.stage === 0) {
+                    const p0 = { x: ing.x + 42, y: ing.y };
+                    const p3 = { x: vhostX - 92, y: n.vy };
+                    const midX = (p0.x + p3.x) * 0.5;
+                    pt = cubicPoint(p0, { x: midX, y: p0.y }, { x: midX, y: p3.y }, p3, p.t);
+                } else {
+                    const x0 = vhostX + 92;
+                    const x1 = dnsX - 66;
+                    pt = { x: x0 + (x1 - x0) * p.t, y: n.vy };
+                }
+
+                ctx.fillStyle = p.color;
+                ctx.beginPath();
+                ctx.arc(pt.x, pt.y, 3.2, 0, Math.PI * 2);
+                ctx.fill();
+                return true;
+            });
+
+            drawBox(ing.x, ing.y, 84, 52, 10, palette.surface, palette.primary);
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.font = '600 12px ui-monospace, SFMono-Regular, monospace';
+            ctx.fillStyle = palette.ink;
+            ctx.fillText('nginx', ing.x, ing.y - 7);
+            ctx.font = '10px ui-monospace, SFMono-Regular, monospace';
+            ctx.fillStyle = palette.ink2;
+            ctx.fillText(`${nodes.length} vhosts`, ing.x, ing.y + 10);
+
+            nodes.forEach((n) => {
+                const v = n.item;
+                const accent = colorForState(v.state);
+                const vw = 184;
+                const vh = 46;
+
+                drawBox(vhostX, n.vy, vw, vh, 8, palette.surface, accent);
+                hitBoxes.push({ x: vhostX - vw / 2, y: n.vy - vh / 2, w: vw, h: vh, item: v });
+
+                ctx.textAlign = 'left';
+                ctx.font = '600 11px ui-monospace, SFMono-Regular, monospace';
+                ctx.fillStyle = palette.ink;
+                ctx.fillText(v.label, vhostX - vw / 2 + 10, n.vy - 8);
+
+                ctx.font = '10px ui-monospace, SFMono-Regular, monospace';
+                ctx.fillStyle = palette.ink2;
+                const msTxt = v.ms != null ? `${v.ms}ms` : '-';
+                const certTxt = v.certDays != null ? ` · ${v.certDays}d` : '';
+                ctx.fillText(`${msTxt} · ${v.proto}${certTxt}`, vhostX - vw / 2 + 10, n.vy + 9);
+
+                drawBox(dnsX, n.vy, 132, 32, 16, palette.surface, palette.line);
+                ctx.textAlign = 'center';
+                ctx.font = '10px ui-monospace, SFMono-Regular, monospace';
+                ctx.fillStyle = palette.ink2;
+                ctx.fillText(v.target, dnsX, n.vy);
+            });
+
+            rafId = requestAnimationFrame(render);
+        }
+
+        rafId = requestAnimationFrame(render);
+
+        const cleanup = () => {
+            cancelAnimationFrame(rafId);
+            stopTheme();
+            window.removeEventListener('resize', resize);
+            canvas.removeEventListener('click', onClick);
+            canvas.removeEventListener('pointermove', onMove);
+        };
+
+        cleanup.update = (nextPayload) => {
+            items = normalizeHosts(nextPayload);
+        };
+
+        return cleanup;
+    },
 
     fleet: (payload, options = {}) => {
         const canvas = document.getElementById('fleet-net');
