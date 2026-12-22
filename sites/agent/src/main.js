@@ -9,7 +9,7 @@ const MODULES = [
     'settings', 'fleet',
     'background', 'tasks',
     'api', 'overview', 'loading',
-    'pagespeed', 'login', 'calendar',
+    'pagespeed', 'customers', 'login', 'calendar',
     'nginx', 'terminal', 'chat',
     'shell',
 ];
@@ -20,7 +20,7 @@ const ORDER = [
     'settings', 'login', 'tasks',
     'background', 'fleet',
     'api', 'overview', 'loading', // loader.js
-    'nginx', 'pagespeed', 'calendar',
+    'nginx', 'pagespeed', 'customers', 'calendar',
     'terminal', 'chat', 'shell',
 ];
 

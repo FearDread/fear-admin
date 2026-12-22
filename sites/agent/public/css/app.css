@@ -3194,3 +3194,40 @@ input:disabled {
     min-width: 600px;
     cursor: default;
 }
+/* ---------------------------------------------------------------- customers module */
+.cust-row {
+    align-items: center;
+}
+
+.cust-main {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.cust-name {
+    font-weight: 600;
+}
+
+.cust-sub {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    font-size: var(--text-xs);
+}
+
+.cust-pager {
+    padding: 10px 16px;
+    border-top: 1px solid var(--color-line);
+}
+
+    .cust-pager:empty {
+        display: none;
+    }
+
+@media (max-width: 720px) {
+    .cust-row {
+        flex-wrap: wrap;
+    }
+}

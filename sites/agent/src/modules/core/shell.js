@@ -5,6 +5,7 @@ const $ = window.jQuery;
 
 const ROUTES = [
     { name: 'overview', label: 'Overview', icon: 'layout-dashboard', sub: 'Agent health, modules and services' },
+    { name: 'customers', label: 'Customers', icon: 'user', sub: 'Small business accounts and websites' },
     { name: 'nginx', label: 'Nginx / DNS', icon: 'globe', sub: 'Vhosts, certificates and DNS health' },
     { name: 'pagespeed', label: 'Page Audit', icon: 'shield', sub: 'Lighthouse scores and Core Web Vitals' },
     { name: 'terminal', label: 'Terminal', icon: 'terminal', sub: 'Run agent commands' },
@@ -122,6 +123,7 @@ export default function register(FEAR) {
             { group: 'Nginx', label: 'Run nginx check', hint: 'probe every vhost now', ic: 'globe', run: () => { go('nginx'); sb.emit('nginx:check'); } },
             { group: 'Page audit', label: 'Audit a page', hint: 'Lighthouse + Core Web Vitals', ic: 'gauge', run: () => runAudit() },
             { group: 'Chat', label: 'New chat', hint: 'clear the transcript', ic: 'plus', run: () => { go('chat'); sb.emit('chat:new'); } },
+            { group: 'Customers', label: 'New customer', hint: 'add a small business record', ic: 'plus', run: () => { go('customers'); setTimeout(() => sb.emit('customers:new'), 120); } },
             { group: 'Appearance', label: 'Cycle background', hint: 'matrix, network, off', ic: 'sparkles', run: () => sb.fire('background:cycle') },
             { group: 'Appearance', label: theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme', hint: 'colour theme', ic: theme === 'dark' ? 'sun' : 'moon', run: () => toggleTheme() },
             session.user
