@@ -3,18 +3,19 @@ function readPalette() {
     const isDark = document.documentElement.classList.contains('dark');
     const tok = (name, fallback) => cs.getPropertyValue(name).trim() || fallback;
 
-    const surface = tok('--color-surface', isDark ? '#0f172a' : '#f8fafc');
-    const surface2 = tok('--color-surface-2', isDark ? '#1e293b' : '#e2e8f0');
-    const sunken = tok('--color-sunken', isDark ? '#070d19' : '#f1f5f9');
-    const ink = tok('--color-ink', isDark ? '#e2e8f0' : '#0f172a');
-    const ink2 = tok('--color-ink-2', isDark ? '#94a3b8' : '#334155');
-    const ink3 = tok('--color-ink-3', isDark ? '#64748b' : '#64748b');
-    const line = tok('--color-line-strong', isDark ? 'rgba(148, 163, 184, 0.35)' : 'rgba(15, 23, 42, 0.18)');
-    const primary = tok('--color-primary', '#38bdf8');
-    const ai = tok('--color-ai', '#a78bfa');
-    const ok = tok('--color-success', '#34d399');
-    const warn = tok('--color-warning', '#fbbf24');
-    const bad = tok('--color-danger', '#f87171');
+    const surface = tok('--color-surface', isDark ? '#090d16' : '#f8fafc');
+    const surface2 = tok('--color-surface-2', isDark ? '#111827' : '#e2e8f0');
+    const sunken = tok('--color-sunken', isDark ? '#03060c' : '#f1f5f9');
+    const ink = tok('--color-ink', isDark ? '#e2f1ff' : '#0f172a');
+    const ink2 = tok('--color-ink-2', isDark ? '#7dd3fc' : '#334155');
+    const ink3 = tok('--color-ink-3', isDark ? '#475569' : '#64748b');
+    const line = tok('--color-line-strong', isDark ? 'rgba(56, 189, 248, 0.24)' : 'rgba(15, 23, 42, 0.18)');
+    const primary = tok('--color-primary', isDark ? '#00f0ff' : '#0284c7');
+    const ai = tok('--color-ai', isDark ? '#c084fc' : '#7c3aed');
+    const ok = tok('--color-success', isDark ? '#00ff9d' : '#059669');
+    const warn = tok('--color-warning', isDark ? '#ffb703' : '#d97706');
+    const bad = tok('--color-danger', isDark ? '#ff2a6d' : '#dc2626');
+    const fontMono = tok('--font-mono', 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace');
 
     return {
         isDark,
@@ -30,14 +31,16 @@ function readPalette() {
         ok,
         warn,
         bad,
-        globeCore: isDark ? '#132544' : '#dbeafe',
+        fontMono,
+        globeCore: isDark ? '#061a2e' : '#dbeafe',
         globeEdge: sunken,
-        globeFill: isDark ? 'rgba(15, 23, 42, 0.78)' : 'rgba(255, 255, 255, 0.78)',
-        gridStroke: isDark ? 'rgba(56, 189, 248, 0.06)' : 'rgba(15, 23, 42, 0.06)',
-        graticule: isDark ? 'rgba(148, 163, 184, 0.18)' : 'rgba(15, 23, 42, 0.14)',
-        rackSlot: isDark ? 'rgba(30, 41, 59, 0.45)' : 'rgba(15, 23, 42, 0.06)',
-        rackLedOff: isDark ? 'rgba(51, 65, 85, 0.4)' : 'rgba(15, 23, 42, 0.14)',
-        track: isDark ? 'rgba(51, 65, 85, 0.7)' : 'rgba(15, 23, 42, 0.12)',
+        globeFill: isDark ? 'rgba(3, 8, 18, 0.86)' : 'rgba(255, 255, 255, 0.82)',
+        gridStroke: isDark ? 'rgba(0, 240, 255, 0.05)' : 'rgba(15, 23, 42, 0.06)',
+        graticule: isDark ? 'rgba(0, 240, 255, 0.16)' : 'rgba(15, 23, 42, 0.14)',
+        rackSlot: isDark ? 'rgba(15, 23, 42, 0.65)' : 'rgba(15, 23, 42, 0.06)',
+        rackLedOff: isDark ? 'rgba(30, 41, 59, 0.5)' : 'rgba(15, 23, 42, 0.14)',
+        track: isDark ? 'rgba(15, 23, 42, 0.9)' : 'rgba(15, 23, 42, 0.12)',
+        scanline: isDark ? 'rgba(0, 240, 255, 0.025)' : 'rgba(15, 23, 42, 0.02)',
     };
 }
 
@@ -48,6 +51,127 @@ function observeTheme(onChange) {
         attributeFilter: ['class', 'style', 'data-theme'],
     });
     return () => observer.disconnect();
+}
+
+/* --- Shared Cyber / HUD Canvas Helpers --- */
+
+function drawCyberBackdrop(ctx, width, height, palette, time = 0) {
+    ctx.fillStyle = palette.sunken;
+    ctx.fillRect(0, 0, width, height);
+
+    // Subtle tactical grid
+    const step = 28;
+    ctx.strokeStyle = palette.gridStroke;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let x = 0; x <= width; x += step) {
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, height);
+    }
+    for (let y = 0; y <= height; y += step) {
+        ctx.moveTo(0, y);
+        ctx.lineTo(width, y);
+    }
+    ctx.stroke();
+
+    // Horizontal CRT scanlines
+    ctx.fillStyle = palette.scanline;
+    for (let y = 0; y < height; y += 4) {
+        ctx.fillRect(0, y, width, 1);
+    }
+
+    // Sweeping radar/terminal scan beam
+    if (palette.isDark) {
+        const sweepY = ((time * 0.035) % (height + 120)) - 60;
+        const grad = ctx.createLinearGradient(0, sweepY - 40, 0, sweepY + 40);
+        grad.addColorStop(0, 'rgba(0, 240, 255, 0)');
+        grad.addColorStop(0.5, 'rgba(0, 240, 255, 0.04)');
+        grad.addColorStop(1, 'rgba(0, 240, 255, 0)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, sweepY - 40, width, 80);
+    }
+
+    // Outer HUD corner brackets
+    const bLen = 12;
+    const pad = 6;
+    ctx.strokeStyle = palette.primary;
+    ctx.globalAlpha = 0.45;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    // Top-left
+    ctx.moveTo(pad, pad + bLen); ctx.lineTo(pad, pad); ctx.lineTo(pad + bLen, pad);
+    // Top-right
+    ctx.moveTo(width - pad - bLen, pad); ctx.lineTo(width - pad, pad); ctx.lineTo(width - pad, pad + bLen);
+    // Bottom-left
+    ctx.moveTo(pad, height - pad - bLen); ctx.lineTo(pad, height - pad); ctx.lineTo(pad + bLen, height - pad);
+    // Bottom-right
+    ctx.moveTo(width - pad - bLen, height - pad); ctx.lineTo(width - pad, height - pad); ctx.lineTo(width - pad, height - pad - bLen);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+}
+
+function drawChamferBox(ctx, x, y, w, h, cut, fill, stroke, glowColor = null) {
+    const left = x - w / 2;
+    const top = y - h / 2;
+    const right = x + w / 2;
+    const bottom = y + h / 2;
+
+    ctx.save();
+    if (glowColor) {
+        ctx.shadowColor = glowColor;
+        ctx.shadowBlur = 12;
+    }
+
+    ctx.beginPath();
+    ctx.moveTo(left + cut, top);
+    ctx.lineTo(right - cut, top);
+    ctx.lineTo(right, top + cut);
+    ctx.lineTo(right, bottom - cut);
+    ctx.lineTo(right - cut, bottom);
+    ctx.lineTo(left + cut, bottom);
+    ctx.lineTo(left, bottom - cut);
+    ctx.lineTo(left, top + cut);
+    ctx.closePath();
+
+    ctx.fillStyle = fill;
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.lineWidth = 1.25;
+    ctx.strokeStyle = stroke;
+    ctx.stroke();
+
+    // Accent corner ticks
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(left, top + cut + 4);
+    ctx.lineTo(left, top + cut);
+    ctx.lineTo(left + cut, top);
+    ctx.lineTo(left + cut + 4, top);
+
+    ctx.moveTo(right, bottom - cut - 4);
+    ctx.lineTo(right, bottom - cut);
+    ctx.lineTo(right - cut, bottom);
+    ctx.lineTo(right - cut - 4, bottom);
+    ctx.stroke();
+    ctx.restore();
+}
+
+function drawGlowingPacket(ctx, x, y, color, radius = 3.2) {
+    ctx.save();
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 10;
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Hot white core
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(x, y, radius * 0.45, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
 }
 
 const DEFAULT_FLEET_NODES = [
@@ -81,6 +205,8 @@ function normalizeFleet(payload) {
                 status: n.status === 'down' || n.status === 'degraded' ? n.status : 'healthy',
                 cpu: Number.isFinite(n.cpu) ? Math.max(0, Math.min(100, Math.round(n.cpu))) : 35,
                 rtt: n.rtt || '–',
+                service: n.service,
+                running: n.running,
             });
         }
     });
@@ -209,7 +335,7 @@ export const graphs = {
             const r = canvas.getBoundingClientRect();
             const mx = e.clientX - r.left;
             const my = e.clientY - r.top;
-            dragged = nodes.find((n) => Math.hypot(n.x - mx, n.y - my) < 20) || null;
+            dragged = nodes.find((n) => Math.hypot(n.x - mx, n.y - my) < 22) || null;
         };
 
         const onMove = (e) => {
@@ -267,48 +393,102 @@ export const graphs = {
                 if (n === dragged) continue;
                 n.vx = (n.vx + (width / 2 - n.x) * 0.002) * 0.88;
                 n.vy = (n.vy + (height / 2 - n.y) * 0.002) * 0.88;
-                n.x = Math.max(28, Math.min(width - 28, n.x + n.vx));
-                n.y = Math.max(28, Math.min(height - 34, n.y + n.vy));
+                n.x = Math.max(36, Math.min(width - 36, n.x + n.vx));
+                n.y = Math.max(36, Math.min(height - 40, n.y + n.vy));
             }
         }
 
-        function render() {
+        function drawHexagon(cx, cy, r) {
+            ctx.beginPath();
+            for (let i = 0; i < 6; i++) {
+                const ang = (Math.PI / 3) * i - Math.PI / 6;
+                const px = cx + r * Math.cos(ang);
+                const py = cy + r * Math.sin(ang);
+                if (i === 0) ctx.moveTo(px, py);
+                else ctx.lineTo(px, py);
+            }
+            ctx.closePath();
+        }
+
+        function render(time = 0) {
             stepPhysics();
+            drawCyberBackdrop(ctx, width, height, palette, time);
 
-            ctx.fillStyle = palette.sunken;
-            ctx.fillRect(0, 0, width, height);
+            // HUD Telemetry Tag
+            ctx.fillStyle = palette.ink3;
+            ctx.font = `600 10px ${palette.fontMono}`;
+            ctx.textAlign = 'left';
+            ctx.fillText(`SYS.TOPOLOGY // NODES:${nodes.length} LINKS:${edges.length}`, 16, 20);
 
+            // Edges & glowing data packets
             for (const edge of edges) {
                 const a = byId.get(edge.source);
                 const b = byId.get(edge.target);
                 if (!a || !b) continue;
                 edge.t = (edge.t + edge.speed) % 1;
 
+                ctx.save();
                 ctx.strokeStyle = palette.line;
-                ctx.lineWidth = 1.5;
+                ctx.setLineDash([4, 4]);
+                ctx.lineWidth = 1.25;
                 ctx.beginPath();
                 ctx.moveTo(a.x, a.y);
                 ctx.lineTo(b.x, b.y);
                 ctx.stroke();
+                ctx.restore();
 
                 const px = a.x + (b.x - a.x) * edge.t;
                 const py = a.y + (b.y - a.y) * edge.t;
-                ctx.fillStyle = palette[b.tone] || palette.primary;
-                ctx.beginPath();
-                ctx.arc(px, py, 3.5, 0, Math.PI * 2);
-                ctx.fill();
+                const pColor = palette[b.tone] || palette.primary;
+                drawGlowingPacket(ctx, px, py, pColor, 3.2);
             }
 
-            ctx.font = '12px system-ui, sans-serif';
+            // Hexagonal cyber nodes
+            ctx.font = `600 10px ${palette.fontMono}`;
             ctx.textAlign = 'center';
-            for (const n of nodes) {
-                ctx.fillStyle = palette[n.tone] || palette.primary;
+            for (let i = 0; i < nodes.length; i++) {
+                const n = nodes[i];
+                const toneColor = palette[n.tone] || palette.primary;
+
+                // Rotating outer target reticle
+                const rot = time * 0.0012 + i;
+                ctx.strokeStyle = toneColor;
+                ctx.globalAlpha = 0.45;
+                ctx.lineWidth = 1.2;
                 ctx.beginPath();
-                ctx.arc(n.x, n.y, 12, 0, Math.PI * 2);
+                ctx.arc(n.x, n.y, 19, rot, rot + Math.PI * 0.65);
+                ctx.stroke();
+                ctx.beginPath();
+                ctx.arc(n.x, n.y, 19, rot + Math.PI, rot + Math.PI * 1.65);
+                ctx.stroke();
+                ctx.globalAlpha = 1;
+
+                // Hex body
+                ctx.save();
+                ctx.shadowColor = toneColor;
+                ctx.shadowBlur = palette.isDark ? 12 : 0;
+                drawHexagon(n.x, n.y, 13);
+                ctx.fillStyle = palette.surface;
+                ctx.fill();
+                ctx.shadowBlur = 0;
+                ctx.strokeStyle = toneColor;
+                ctx.lineWidth = 1.6;
+                ctx.stroke();
+                ctx.restore();
+
+                // Center core dot
+                ctx.fillStyle = toneColor;
+                ctx.beginPath();
+                ctx.arc(n.x, n.y, 3.5, 0, Math.PI * 2);
                 ctx.fill();
 
+                // Label pill
+                const tag = `[${n.label.toUpperCase()}]`;
+                const tw = ctx.measureText(tag).width + 10;
+                ctx.fillStyle = palette.surface;
+                ctx.fillRect(n.x - tw / 2, n.y + 21, tw, 15);
                 ctx.fillStyle = palette.ink;
-                ctx.fillText(n.label, n.x, n.y + 26);
+                ctx.fillText(tag, n.x, n.y + 32);
             }
 
             rafId = requestAnimationFrame(render);
@@ -346,7 +526,7 @@ export const graphs = {
             const rect = canvas.getBoundingClientRect();
             width = rect.width || 780;
             height = rect.height || 340;
-            radius = Math.min(width, height) * 0.36;
+            radius = Math.min(width, height) * 0.35;
             canvas.width = Math.round(width * dpr);
             canvas.height = Math.round(height * dpr);
             ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -356,13 +536,13 @@ export const graphs = {
         window.addEventListener('resize', resize);
 
         const servers = [
-            { id: 'us-central', label: 'Dallas', lat: 32.78, lon: -96.8, tone: 'primary' },
-            { id: 'us-east', label: 'Virginia', lat: 39.04, lon: -77.49, tone: 'ok' },
-            { id: 'eu-west', label: 'Dublin', lat: 53.35, lon: -6.26, tone: 'ok' },
-            { id: 'eu-central', label: 'Frankfurt', lat: 50.11, lon: 8.68, tone: 'ai' },
-            { id: 'ap-east', label: 'Tokyo', lat: 35.68, lon: 139.69, tone: 'warn' },
-            { id: 'ap-south', label: 'Singapore', lat: 1.35, lon: 103.82, tone: 'warn' },
-            { id: 'sa-east', label: 'Sao Paulo', lat: -23.55, lon: -46.63, tone: 'bad' },
+            { id: 'us-central', label: 'DFW-01', lat: 32.78, lon: -96.8, tone: 'primary' },
+            { id: 'us-east', label: 'IAD-02', lat: 39.04, lon: -77.49, tone: 'ok' },
+            { id: 'eu-west', label: 'DUB-01', lat: 53.35, lon: -6.26, tone: 'ok' },
+            { id: 'eu-central', label: 'FRA-04', lat: 50.11, lon: 8.68, tone: 'ai' },
+            { id: 'ap-east', label: 'NRT-01', lat: 35.68, lon: 139.69, tone: 'warn' },
+            { id: 'ap-south', label: 'SIN-03', lat: 1.35, lon: 103.82, tone: 'warn' },
+            { id: 'sa-east', label: 'GRU-01', lat: -23.55, lon: -46.63, tone: 'bad' },
         ];
 
         const byId = new Map(servers.map((s) => [s.id, s]));
@@ -426,44 +606,47 @@ export const graphs = {
             if (dLon > 180) dLon -= 360;
             if (dLon < -180) dLon += 360;
             const lon = a.lon + dLon * t;
-            const lift = 1 + Math.sin(Math.PI * t) * 0.24;
+            const lift = 1 + Math.sin(Math.PI * t) * 0.25;
             return project(lat, lon, lift);
         }
 
-        function drawBackgroundGrid() {
+        function drawBackgroundGrid(time) {
             const cx = width / 2;
             const cy = height / 2;
 
-            const bg = ctx.createRadialGradient(cx, cy, radius * 0.15, cx, cy, Math.max(width, height) * 0.68);
+            drawCyberBackdrop(ctx, width, height, palette, time);
+
+            const bg = ctx.createRadialGradient(cx, cy, radius * 0.1, cx, cy, Math.max(width, height) * 0.55);
             bg.addColorStop(0, palette.globeCore);
-            bg.addColorStop(1, palette.globeEdge);
+            bg.addColorStop(1, 'rgba(0, 0, 0, 0)');
             ctx.fillStyle = bg;
             ctx.fillRect(0, 0, width, height);
 
-            ctx.strokeStyle = palette.gridStroke;
+            // Outer orbital HUD ring with tick marks
+            ctx.save();
+            ctx.strokeStyle = palette.primary;
+            ctx.globalAlpha = 0.28;
             ctx.lineWidth = 1;
-            for (let x = 0; x < width; x += 36) {
-                ctx.beginPath();
-                ctx.moveTo(x, 0);
-                ctx.lineTo(x, height);
-                ctx.stroke();
-            }
-            for (let y = 0; y < height; y += 36) {
-                ctx.beginPath();
-                ctx.moveTo(0, y);
-                ctx.lineTo(width, y);
-                ctx.stroke();
-            }
+            ctx.setLineDash([3, 7]);
+            ctx.beginPath();
+            ctx.arc(cx, cy, radius + 16, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
 
+            // Main globe sphere
+            ctx.save();
+            ctx.shadowColor = palette.primary;
+            ctx.shadowBlur = palette.isDark ? 18 : 0;
             ctx.beginPath();
             ctx.arc(cx, cy, radius, 0, Math.PI * 2);
             ctx.fillStyle = palette.globeFill;
             ctx.fill();
+            ctx.shadowBlur = 0;
             ctx.strokeStyle = palette.primary;
-            ctx.lineWidth = 1.4;
-            ctx.globalAlpha = 0.45;
+            ctx.lineWidth = 1.5;
+            ctx.globalAlpha = 0.65;
             ctx.stroke();
-            ctx.globalAlpha = 1;
+            ctx.restore();
         }
 
         function drawGraticule() {
@@ -503,11 +686,20 @@ export const graphs = {
             }
         }
 
-        function render() {
+        function render(time = 0) {
             if (!dragging) yaw += 0.0028;
 
-            drawBackgroundGrid();
+            drawBackgroundGrid(time);
             drawGraticule();
+
+            // HUD Telemetry Overlay
+            const deg = Math.round(((yaw * 180) / Math.PI) % 360);
+            ctx.fillStyle = palette.ink3;
+            ctx.font = `600 10px ${palette.fontMono}`;
+            ctx.textAlign = 'left';
+            ctx.fillText(`NET.GLOBAL // YAW:${deg < 0 ? deg + 360 : deg}°`, 16, 20);
+            ctx.textAlign = 'right';
+            ctx.fillText(`POP.ACTIVE: ${servers.length}`, width - 16, 20);
 
             for (const link of links) {
                 const a = byId.get(link.from);
@@ -515,7 +707,7 @@ export const graphs = {
                 link.t = (link.t + link.speed) % 1;
 
                 ctx.strokeStyle = palette.primary;
-                ctx.globalAlpha = 0.42;
+                ctx.globalAlpha = 0.45;
                 ctx.lineWidth = 1.4;
                 let drawing = false;
                 ctx.beginPath();
@@ -534,26 +726,47 @@ export const graphs = {
 
                 const packet = arcPoint(a, b, link.t);
                 if (packet.z > -radius * 0.15) {
-                    ctx.fillStyle = palette.ink;
-                    ctx.beginPath();
-                    ctx.arc(packet.x, packet.y, 3.2, 0, Math.PI * 2);
-                    ctx.fill();
+                    drawGlowingPacket(ctx, packet.x, packet.y, palette.primary, 3);
                 }
             }
 
-            ctx.font = '11px system-ui, sans-serif';
+            ctx.font = `600 10px ${palette.fontMono}`;
             ctx.textAlign = 'left';
-            for (const s of servers) {
+            for (let i = 0; i < servers.length; i++) {
+                const s = servers[i];
                 const p = project(s.lat, s.lon);
                 if (!p.visible) continue;
 
-                ctx.fillStyle = palette[s.tone] || palette.primary;
+                const toneColor = palette[s.tone] || palette.primary;
+
+                // Sonar ping ring
+                const ping = ((time * 0.0015 + i * 0.3) % 1);
+                ctx.strokeStyle = toneColor;
+                ctx.globalAlpha = (1 - ping) * 0.7;
+                ctx.lineWidth = 1.2;
                 ctx.beginPath();
-                ctx.arc(p.x, p.y, 4.5, 0, Math.PI * 2);
+                ctx.arc(p.x, p.y, 4 + ping * 11, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.globalAlpha = 1;
+
+                // Node diamond/dot
+                ctx.fillStyle = toneColor;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, 4, 0, Math.PI * 2);
                 ctx.fill();
 
+                // Callout line + terminal tag
+                ctx.strokeStyle = toneColor;
+                ctx.globalAlpha = 0.6;
+                ctx.beginPath();
+                ctx.moveTo(p.x + 5, p.y - 3);
+                ctx.lineTo(p.x + 12, p.y - 8);
+                ctx.lineTo(p.x + 18, p.y - 8);
+                ctx.stroke();
+                ctx.globalAlpha = 1;
+
                 ctx.fillStyle = palette.ink;
-                ctx.fillText(s.label, p.x + 8, p.y + 4);
+                ctx.fillText(s.label, p.x + 21, p.y - 5);
             }
 
             rafId = requestAnimationFrame(render);
@@ -570,7 +783,7 @@ export const graphs = {
             window.removeEventListener('pointerup', onUp);
         };
     },
-    // Append inside `export const graphs = { ... }` in graphs.js
+
     vhosts: (payload, options = {}) => {
         const canvas = options.canvas || document.getElementById('vhost-net');
         if (!canvas) {
@@ -602,8 +815,8 @@ export const graphs = {
                 const activeProbe = h.https && h.https.ok ? h.https : (h.http && h.http.ok ? h.http : null);
                 const ms = activeProbe ? activeProbe.ms : null;
                 const certDays = h.cert && h.cert.ok ? h.cert.daysLeft : null;
-                const target = (h.dns && Array.isArray(h.dns.A) && h.dns.A[0]) || 'no A record';
-                const proto = h.https ? `HTTPS ${h.https.ok ? h.https.status : h.https.error}` : `HTTP ${h.http ? (h.http.ok ? h.http.status : h.http.error) : '-'}`;
+                const target = (h.dns && Array.isArray(h.dns.A) && h.dns.A[0]) || 'NO_A_REC';
+                const proto = h.https ? `HTTPS:${h.https.ok ? h.https.status : h.https.error}` : `HTTP:${h.http ? (h.http.ok ? h.http.status : h.http.error) : '-'}`;
                 const state = !ok ? 'down' : (certDays != null && certDays <= 14) || (ms != null && ms >= 400) ? 'warn' : 'ok';
 
                 return {
@@ -620,7 +833,6 @@ export const graphs = {
         };
 
         let items = normalizeHosts(payload);
-        const mono = getComputedStyle(document.documentElement).getPropertyValue('--font-mono').trim() || 'ui-monospace, monospace';
 
         function resize() {
             const dpr = window.devicePixelRatio || 1;
@@ -632,13 +844,12 @@ export const graphs = {
             ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         }
 
-        // Grow the stage so vhost boxes never overlap (46px box + 12px gap per row).
         const fit = () => {
             if (canvas.parentElement) canvas.parentElement.style.minHeight = `${80 + Math.max(0, items.length - 1) * 58}px`;
         };
         fit();
         resize();
-        // Watches the canvas itself: window resize misses sidebar collapse and height changes.
+
         const sizeWatch = new ResizeObserver(resize);
         sizeWatch.observe(canvas);
 
@@ -654,16 +865,6 @@ export const graphs = {
                 x: u * u * u * p0.x + 3 * u * u * t * p1.x + 3 * u * t * t * p2.x + t * t * t * p3.x,
                 y: u * u * u * p0.y + 3 * u * u * t * p1.y + 3 * u * t * t * p2.y + t * t * t * p3.y,
             };
-        };
-
-        const drawBox = (x, y, w, h, r, fill, stroke) => {
-            ctx.beginPath();
-            ctx.roundRect(x - w / 2, y - h / 2, w, h, r);
-            ctx.fillStyle = fill;
-            ctx.fill();
-            ctx.lineWidth = 1.25;
-            ctx.strokeStyle = stroke;
-            ctx.stroke();
         };
 
         const onClick = (e) => {
@@ -691,8 +892,7 @@ export const graphs = {
             const dt = Math.min(0.05, (now - lastTs) / 1000);
             lastTs = now;
 
-            ctx.fillStyle = palette.sunken;
-            ctx.fillRect(0, 0, width, height);
+            drawCyberBackdrop(ctx, width, height, palette, now);
 
             const ing = { x: Math.max(66, width * 0.12), y: height * 0.5 };
             const vhostX = width * 0.49;
@@ -709,11 +909,11 @@ export const graphs = {
             hitBoxes = [];
 
             if (!nodes.length) {
-                ctx.fillStyle = palette.ink3;
-                ctx.font = `12px ${mono}`;
+                ctx.fillStyle = palette.ink2;
+                ctx.font = `600 12px ${palette.fontMono}`;
                 ctx.textAlign = 'center';
                 ctx.textBaseline = 'middle';
-                ctx.fillText('No vhost snapshot loaded yet', width / 2, height / 2);
+                ctx.fillText('// AWAITING_VHOST_TELEMETRY...', width / 2, height / 2);
                 rafId = requestAnimationFrame(render);
                 return;
             }
@@ -737,14 +937,17 @@ export const graphs = {
                 ctx.strokeStyle = n.item.state === 'down' ? palette.bad : palette.line;
                 ctx.lineWidth = 1.4;
                 ctx.beginPath();
-                ctx.moveTo(ing.x + 42, ing.y);
-                ctx.bezierCurveTo(midX, ing.y, midX, n.vy, vhostX - 92, n.vy);
+                ctx.moveTo(ing.x + 44, ing.y);
+                ctx.bezierCurveTo(midX, ing.y, midX, n.vy, vhostX - 94, n.vy);
                 ctx.stroke();
 
+                ctx.save();
+                ctx.setLineDash([3, 3]);
                 ctx.beginPath();
-                ctx.moveTo(vhostX + 92, n.vy);
-                ctx.lineTo(dnsX - 66, n.vy);
+                ctx.moveTo(vhostX + 94, n.vy);
+                ctx.lineTo(dnsX - 68, n.vy);
                 ctx.stroke();
+                ctx.restore();
             });
 
             pulses = pulses.filter((p) => {
@@ -762,58 +965,62 @@ export const graphs = {
 
                 let pt;
                 if (p.stage === 0) {
-                    const p0 = { x: ing.x + 42, y: ing.y };
-                    const p3 = { x: vhostX - 92, y: n.vy };
+                    const p0 = { x: ing.x + 44, y: ing.y };
+                    const p3 = { x: vhostX - 94, y: n.vy };
                     const midX = (p0.x + p3.x) * 0.5;
                     pt = cubicPoint(p0, { x: midX, y: p0.y }, { x: midX, y: p3.y }, p3, p.t);
                 } else {
-                    const x0 = vhostX + 92;
-                    const x1 = dnsX - 66;
+                    const x0 = vhostX + 94;
+                    const x1 = dnsX - 68;
                     pt = { x: x0 + (x1 - x0) * p.t, y: n.vy };
                 }
 
-                ctx.fillStyle = p.color;
-                ctx.beginPath();
-                ctx.arc(pt.x, pt.y, 3.2, 0, Math.PI * 2);
-                ctx.fill();
+                drawGlowingPacket(ctx, pt.x, pt.y, p.color, 3);
                 return true;
             });
 
-            drawBox(ing.x, ing.y, 84, 52, 10, palette.surface, palette.primary);
+            // Nginx Ingress Module Box
+            drawChamferBox(ctx, ing.x, ing.y, 88, 54, 8, palette.surface, palette.primary, palette.isDark ? palette.primary : null);
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
-            ctx.font = `600 12px ${mono}`;
-            ctx.fillStyle = palette.ink;
-            ctx.fillText('nginx', ing.x, ing.y - 7);
-            ctx.font = `10px ${mono}`;
+            ctx.font = `700 11px ${palette.fontMono}`;
+            ctx.fillStyle = palette.primary;
+            ctx.fillText('NGINX::IN', ing.x, ing.y - 8);
+            ctx.font = `10px ${palette.fontMono}`;
             ctx.fillStyle = palette.ink2;
-            ctx.fillText(`${nodes.length} vhosts`, ing.x, ing.y + 10);
+            ctx.fillText(`[${nodes.length} ROUTES]`, ing.x, ing.y + 9);
 
+            // VHost & DNS Target Nodes
             nodes.forEach((n) => {
                 const v = n.item;
                 const accent = colorForState(v.state);
-                const vw = 184;
+                const vw = 188;
                 const vh = 46;
 
-                drawBox(vhostX, n.vy, vw, vh, 8, palette.surface, accent);
+                drawChamferBox(ctx, vhostX, n.vy, vw, vh, 7, palette.surface, accent, palette.isDark && v.state === 'down' ? accent : null);
                 hitBoxes.push({ x: vhostX - vw / 2, y: n.vy - vh / 2, w: vw, h: vh, item: v });
 
+                // Status indicator bar on left edge
+                ctx.fillStyle = accent;
+                ctx.fillRect(vhostX - vw / 2 + 4, n.vy - vh / 2 + 10, 3, vh - 20);
+
                 ctx.textAlign = 'left';
-                ctx.font = `600 11px ${mono}`;
+                ctx.font = `700 11px ${palette.fontMono}`;
                 ctx.fillStyle = palette.ink;
-                ctx.fillText(v.label, vhostX - vw / 2 + 10, n.vy - 8, vw - 20);
+                ctx.fillText(v.label, vhostX - vw / 2 + 13, n.vy - 8, vw - 24);
 
-                ctx.font = `10px ${mono}`;
+                ctx.font = `10px ${palette.fontMono}`;
                 ctx.fillStyle = palette.ink2;
-                const msTxt = v.ms != null ? `${v.ms}ms` : '-';
-                const certTxt = v.certDays != null ? ` · ${v.certDays}d` : '';
-                ctx.fillText(`${msTxt} · ${v.proto}${certTxt}`, vhostX - vw / 2 + 10, n.vy + 9, vw - 20);
+                const msTxt = v.ms != null ? `${v.ms}ms` : 'ERR';
+                const certTxt = v.certDays != null ? ` | TLS:${v.certDays}d` : '';
+                ctx.fillText(`${msTxt} | ${v.proto}${certTxt}`, vhostX - vw / 2 + 13, n.vy + 9, vw - 24);
 
-                drawBox(dnsX, n.vy, 132, 32, 16, palette.surface, palette.line);
+                // DNS A-Record Target Box
+                drawChamferBox(ctx, dnsX, n.vy, 136, 32, 6, palette.surface, palette.line);
                 ctx.textAlign = 'center';
-                ctx.font = `10px ${mono}`;
+                ctx.font = `600 10px ${palette.fontMono}`;
                 ctx.fillStyle = palette.ink2;
-                ctx.fillText(v.target, dnsX, n.vy, 116);
+                ctx.fillText(`-> ${v.target}`, dnsX, n.vy, 122);
             });
 
             rafId = requestAnimationFrame(render);
@@ -866,9 +1073,9 @@ export const graphs = {
         window.addEventListener('resize', resize);
 
         const racks = [
-            { tier: 'EDGE', col: 0.17 },
-            { tier: 'MODULES', col: 0.5 },
-            { tier: 'SERVICES', col: 0.83 },
+            { tier: '01 // EDGE_INGRESS', col: 0.17 },
+            { tier: '02 // CORE_MODULES', col: 0.5 },
+            { tier: '03 // SYS_SERVICES', col: 0.83 },
         ];
 
         const { nodes, routes } = normalizeFleet(payload);
@@ -877,8 +1084,15 @@ export const graphs = {
         const pointer = { x: -1, y: -1 };
         let hovered = null;
 
+        function nodePos(node) {
+            return {
+                x: width * racks[node.tier].col,
+                y: height * node.row,
+            };
+        }
+
         const hitTest = (x, y) => {
-            const cardW = Math.min(156, width * 0.2);
+            const cardW = Math.min(162, width * 0.21);
             const cardH = 52;
             return (
                 nodes.find((n) => {
@@ -925,13 +1139,6 @@ export const graphs = {
             return palette.ok;
         };
 
-        function nodePos(node) {
-            return {
-                x: width * racks[node.tier].col,
-                y: height * node.row,
-            };
-        }
-
         function cubicPoint(p0, p1, p2, p3, t) {
             const u = 1 - t;
             return {
@@ -941,47 +1148,41 @@ export const graphs = {
         }
 
         function drawRackBackdrop(time) {
-            ctx.fillStyle = palette.sunken;
-            ctx.fillRect(0, 0, width, height);
+            drawCyberBackdrop(ctx, width, height, palette, time);
 
-            const rackW = Math.min(186, width * 0.24);
+            const rackW = Math.min(192, width * 0.24);
             const rackH = height - 64;
-            const rackY = 40;
+            const rackY = 42;
 
             racks.forEach((rack, rIdx) => {
                 const rx = width * rack.col - rackW / 2;
 
-                ctx.fillStyle = palette.surface;
-                ctx.strokeStyle = palette.line;
-                ctx.lineWidth = 1.2;
-                ctx.beginPath();
-                ctx.roundRect(rx, rackY, rackW, rackH, 10);
-                ctx.fill();
-                ctx.stroke();
+                drawChamferBox(ctx, width * rack.col, rackY + rackH / 2, rackW, rackH, 10, palette.surface, palette.line);
 
                 for (let s = 0; s < 14; s++) {
-                    const sy = rackY + 28 + s * ((rackH - 42) / 14);
+                    const sy = rackY + 26 + s * ((rackH - 40) / 14);
                     ctx.fillStyle = palette.rackSlot;
-                    ctx.fillRect(rx + 12, sy, rackW - 24, 14);
+                    ctx.fillRect(rx + 12, sy, rackW - 24, 13);
 
-                    const blink = Math.sin(time * 0.005 + rIdx * 3.1 + s * 1.7) > 0.25;
+                    const blink = Math.sin(time * 0.006 + rIdx * 3.1 + s * 1.7) > 0.2;
                     ctx.fillStyle = blink ? palette.primary : palette.rackLedOff;
-                    ctx.globalAlpha = blink ? 0.45 : 1;
-                    ctx.fillRect(rx + rackW - 22, sy + 5, 5, 4);
+                    ctx.globalAlpha = blink ? 0.65 : 1;
+                    ctx.fillRect(rx + rackW - 22, sy + 4, 6, 4);
                     ctx.globalAlpha = 1;
                 }
 
-                ctx.fillStyle = palette.ink3;
-                ctx.font = '600 10px ui-monospace, SFMono-Regular, monospace';
+                // Header bar
+                ctx.fillStyle = palette.primary;
+                ctx.font = `700 10px ${palette.fontMono}`;
                 ctx.textAlign = 'center';
-                ctx.fillText(rack.tier, width * rack.col, 25);
+                ctx.fillText(rack.tier, width * rack.col, 26);
             });
         }
 
         function render(time = 0) {
             drawRackBackdrop(time);
 
-            const cardW = Math.min(156, width * 0.2);
+            const cardW = Math.min(162, width * 0.21);
             const cardH = 52;
             hovered = hitTest(pointer.x, pointer.y);
 
@@ -1008,8 +1209,8 @@ export const graphs = {
                 route.t = (route.t + route.speed) % 1;
 
                 ctx.strokeStyle = active ? palette.primary : palette.line;
-                ctx.globalAlpha = active ? 0.5 : 0.22;
-                ctx.lineWidth = active ? 1.8 : 1;
+                ctx.globalAlpha = active ? 0.55 : 0.2;
+                ctx.lineWidth = active ? 1.6 : 1;
                 ctx.beginPath();
                 ctx.moveTo(p0.x, p0.y);
                 ctx.bezierCurveTo(p1.x, p1.y, p2.x, p2.y, p3.x, p3.y);
@@ -1018,10 +1219,7 @@ export const graphs = {
 
                 if (active) {
                     const dot = cubicPoint(p0, p1, p2, p3, route.t);
-                    ctx.fillStyle = worst;
-                    ctx.beginPath();
-                    ctx.arc(dot.x, dot.y, 3.4, 0, Math.PI * 2);
-                    ctx.fill();
+                    drawGlowingPacket(ctx, dot.x, dot.y, worst, 3.2);
                 }
             }
 
@@ -1032,52 +1230,66 @@ export const graphs = {
                 const accent = colorForStatus(node.status);
                 const isHovered = hovered && hovered.id === node.id;
 
-                ctx.fillStyle = isHovered ? palette.surface2 : palette.surface;
-                ctx.strokeStyle = isHovered ? accent : palette.line;
-                ctx.lineWidth = isHovered ? 2 : 1.2;
-                ctx.beginPath();
-                ctx.roundRect(x, y, cardW, cardH, 8);
-                ctx.fill();
-                ctx.stroke();
+                drawChamferBox(
+                    ctx,
+                    p.x,
+                    p.y,
+                    cardW,
+                    cardH,
+                    7,
+                    isHovered ? palette.surface2 : palette.surface,
+                    isHovered ? accent : palette.line,
+                    isHovered && palette.isDark ? accent : null
+                );
 
-                const pulse = 0.55 + 0.45 * Math.sin(time * 0.007 + node.row * 6);
+                // Status LED
+                const pulse = 0.5 + 0.5 * Math.sin(time * 0.008 + node.row * 6);
+                ctx.save();
+                ctx.shadowColor = accent;
+                ctx.shadowBlur = 8;
                 ctx.fillStyle = accent;
                 ctx.globalAlpha = node.status !== 'healthy' ? pulse : 1;
                 ctx.beginPath();
-                ctx.arc(x + 14, y + 18, 4, 0, Math.PI * 2);
+                ctx.arc(x + 14, y + 18, 3.8, 0, Math.PI * 2);
                 ctx.fill();
-                ctx.globalAlpha = 1;
+                ctx.restore();
 
+                // Node Label + CPU %
                 ctx.fillStyle = palette.ink;
-                ctx.font = '600 11px ui-monospace, SFMono-Regular, monospace';
+                ctx.font = `700 11px ${palette.fontMono}`;
                 ctx.textAlign = 'left';
-                ctx.fillText(node.label, x + 25, y + 22);
+                ctx.fillText(node.label, x + 24, y + 21, cardW - 60);
 
-                const barW = cardW - 24;
-                ctx.fillStyle = palette.track;
-                ctx.fillRect(x + 12, y + 35, barW, 6);
-                ctx.fillStyle = accent;
-                ctx.fillRect(x + 12, y + 35, barW * (node.cpu / 100), 6);
+                ctx.fillStyle = palette.ink2;
+                ctx.font = `600 9px ${palette.fontMono}`;
+                ctx.textAlign = 'right';
+                ctx.fillText(`${node.cpu}%`, x + cardW - 10, y + 21);
+
+                // Segmented Cyber CPU Bar
+                const barW = cardW - 22;
+                const segs = 12;
+                const gap = 2;
+                const segW = (barW - gap * (segs - 1)) / segs;
+                const activeSegs = Math.round((node.cpu / 100) * segs);
+
+                for (let i = 0; i < segs; i++) {
+                    ctx.fillStyle = i < activeSegs ? accent : palette.track;
+                    ctx.fillRect(x + 11 + i * (segW + gap), y + 34, segW, 6);
+                }
             }
 
             if (hovered) {
                 const p = nodePos(hovered);
                 const actionHint = hovered.service && onToggleService
-                    ? `  |  click to ${hovered.running ? 'stop' : 'start'}`
+                    ? ` // CLICK_TO_${hovered.running ? 'STOP' : 'START'}`
                     : '';
-                const text = `${hovered.label}  |  ${hovered.status}  |  ${hovered.rtt}${actionHint}`;
-                ctx.font = '11px ui-monospace, SFMono-Regular, monospace';
+                const text = `[${hovered.label.toUpperCase()}] ${hovered.status.toUpperCase()} | RTT:${hovered.rtt}${actionHint}`;
+                ctx.font = `600 10px ${palette.fontMono}`;
                 const tw = ctx.measureText(text).width + 20;
                 const tx = Math.max(12, Math.min(width - tw - 12, p.x - tw / 2));
                 const ty = Math.max(8, p.y - cardH / 2 - 30);
 
-                ctx.fillStyle = palette.surface;
-                ctx.strokeStyle = colorForStatus(hovered.status);
-                ctx.lineWidth = 1.2;
-                ctx.beginPath();
-                ctx.roundRect(tx, ty, tw, 22, 6);
-                ctx.fill();
-                ctx.stroke();
+                drawChamferBox(ctx, tx + tw / 2, ty + 11, tw, 22, 5, palette.surface, colorForStatus(hovered.status));
 
                 ctx.fillStyle = palette.ink;
                 ctx.textAlign = 'left';
@@ -1098,5 +1310,4 @@ export const graphs = {
             canvas.removeEventListener('pointerleave', onLeave);
         };
     },
-
 };
