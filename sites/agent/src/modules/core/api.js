@@ -24,7 +24,7 @@ export default function register(FEAR) {
             const id = `api-${++reqSeq}`;
 
             if (!silent) {
-                notify('loading:show', { id, text: (req && req.loadingText) || 'Loading…' });
+                //notify('loading:show', { id, text: (req && req.loadingText) || 'Loading…' });
             }
 
             return fetch(url, {
@@ -52,7 +52,7 @@ export default function register(FEAR) {
                     network: true,
                 }))
                 .finally(() => {
-                   if (!silent) notify('loading:hide', { id });
+                   //if (!silent) notify('loading:hide', { id });
                 });
         }
 
@@ -117,7 +117,7 @@ export default function register(FEAR) {
 
         function restore() {
             const id = `api-restore-${++reqSeq}`;
-            notify('loading:show', { id, text: 'Restoring session…' });
+            //notify('loading:show', { id, text: 'Restoring session…' });
 
             return http(`${root()}/auth/me`, { silent: true })
                 .then((res) => {
@@ -128,7 +128,7 @@ export default function register(FEAR) {
                     return step.then(() => init({ silent: true }));
                 })
                 .finally(() => {
-                    notify('loading:hide', { id });
+                    //notify('loading:hide', { id });
                 });
         }
 
