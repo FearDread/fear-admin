@@ -52,7 +52,7 @@ export default function register(FEAR) {
                     network: true,
                 }))
                 .finally(() => {
-                    if (!silent) notify('loading:hide', { id });
+                   if (!silent) notify('loading:hide', { id });
                 });
         }
 

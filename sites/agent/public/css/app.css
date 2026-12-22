@@ -3231,3 +3231,77 @@ input:disabled {
         flex-wrap: wrap;
     }
 }
+
+
+.ld {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 12px;
+    pointer-events: none;
+    opacity: 0;
+    visibility: hidden;
+    background: black;
+    transition: opacity 350ms ease, visibility 0s linear 350ms;
+}
+
+    .ld.is-visible {
+        opacity: 1;
+        visibility: visible;
+        transition: opacity 350ms ease, visibility 0s linear 0s;
+    }
+
+.ld-ring {
+    width: 56px;
+    height: 56px;
+    position: relative;
+}
+
+    .ld-ring::before, .ld-ring::after {
+        content: "";
+        position: absolute;
+        border-radius: 50%;
+        border: 3px solid transparent;
+    }
+
+    .ld-ring::before {
+        inset: 0;
+        border-top-color: var(--color-primary, #38bdf8);
+        border-right-color: var(--color-primary, #38bdf8);
+        animation: ld-spin 900ms linear infinite;
+    }
+
+    .ld-ring::after {
+        inset: 9px;
+        border-bottom-color: var(--color-ai, #a855f7);
+        border-left-color: var(--color-ai, #a855f7);
+        animation: ld-spin 1.4s linear infinite reverse;
+    }
+
+.ld-text {
+    font-size: 13px;
+    padding: 3px 12px;
+    border-radius: 999px;
+    background: var(--color-surface, #111827);
+    color: var(--color-ink-2, #e5e7eb);
+    border: 1px solid var(--color-line, #374151);
+}
+
+@keyframes ld-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ld {
+        transition: none;
+    }
+
+    .ld-ring::before, .ld-ring::after {
+        animation-duration: 4s;
+    }
+}
