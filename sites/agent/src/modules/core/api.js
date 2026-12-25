@@ -1,7 +1,3 @@
-// api: every call to the FEAR server goes through here, and the session lives here.
-//
-// Handlers always RESOLVE with { ok, status, data, message }: broker.fire() swallows a rejected
-// handler and replaces its error with a generic "All tasks failed", which would lose the HTTP status.
 import { EMAIL_PATTERN } from '../../lib/format.js';
 
 export default function register(FEAR) {
