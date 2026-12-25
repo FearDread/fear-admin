@@ -5,7 +5,7 @@ import StoreProvider from '@/lib/redux/StoreProvider';
 import SiteLayout from '@/components/layout/SiteLayout';
 import JsonLd from '@/components/seo/JsonLd';
 import { siteJsonLd } from '@/lib/seo/jsonld';
-import InfoLinksAd  from '@/components/infolinks/InfoLinksAd';
+import MyChatBot from "@/components/chatbot/MyChatBot";
 import { DEFAULT_OG_IMAGE, SITE_DESCRIPTION, SITE_NAME, SITE_TAGLINE, SITE_URL } from '@/lib/seo/site';
 
 import '../assets/css/bootstrap.min.css';
@@ -72,14 +72,16 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     return (
        <>
     <html lang="en" className={`${anton.variable} ${spaceMono.variable}`}>
+    <link rel="stylesheet" href="https://api.mychatbot.app/sw-assets/v1/assets/style.css"/>
+
       <body>
         <JsonLd data={siteJsonLd()} />
         <StoreProvider>
-          <SiteLayout>{children}</SiteLayout>
+            <SiteLayout>{children}</SiteLayout>
         </StoreProvider>
-        <InfoLinksAd pid={3450067} wsid={0} />
-            </body>
-            </html>
+        <MyChatBot />
+     </body>
+     </html>
         </>
   );
 }
