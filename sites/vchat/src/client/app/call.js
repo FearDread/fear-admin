@@ -1,8 +1,9 @@
+// app/call.js
 import { E2EE } from '../../e2ee/e2ee.js';
 
 /**
  * Full-mesh WebRTC. The joiner offers to everyone already present; existing peers answer.
- * Hooks: onLocal, onJoined, onPeer, onPeerGone, onPeerState, onChat, onSafety, onError, onDisconnected.
+ * Hooks: onLocal, onJoined, onPeer, onPeerGone, onPeerState, onPeerScreen, onPeerScreenGone, onChat, onSafety, onError, onDisconnected.
  */
 export class Call {
     constructor({ signal, iceServers, room, username, hooks = {} }) {
@@ -13,6 +14,7 @@ export class Call {
         this.hooks = hooks;
         this.peers = new Map();
         this.local = null;
+        this.screenStream = null;
         this.myId = null;
         this.closed = false;
         this.e2ee = new E2EE();
@@ -23,8 +25,6 @@ export class Call {
     }
 
     async start() {
-        // A peer that can't run the frame transform would receive ciphertext (garbled video)
-        // and send plaintext the others can't decrypt. Don't let one join half-encrypted.
         if (!this.e2ee.supported) {
             throw new Error(
                 'This browser cannot join encrypted calls. Use a current Chrome, Edge, Firefox or Safari (VP8 and encoded transforms are required).'
@@ -37,7 +37,6 @@ export class Call {
                 video: { width: { ideal: 1280 }, height: { ideal: 720 } },
             });
         } catch (err) {
-            // No camera (or denied): still allow joining with audio only.
             this.local = await navigator.mediaDevices.getUserMedia({ audio: true });
         }
 
@@ -75,14 +74,19 @@ export class Call {
         if (existing) return existing;
 
         const pc = new RTCPeerConnection({ iceServers: this.iceServers });
-        const peer = { id, username: username || 'guest', pc, stream: new MediaStream(), queued: [], remoteSet: false };
+        const peer = {
+            id,
+            username: username || 'guest',
+            pc,
+            stream: new MediaStream(),
+            screenStream: null,
+            screenSenders: [],
+            queued: [],
+            remoteSet: false,
+        };
         this.peers.set(id, peer);
 
-        // Every transceiver is created here, before any offer or answer, and gets BOTH of its
-        // transforms immediately. A receiver transform assigned later (e.g. in `ontrack`) is
-        // never given frames by Chrome: media then reaches the decoder still encrypted and
-        // shows up as blocky static. Kinds we have no local track for get a receive-only
-        // transceiver so they are wired the same way.
+        // Primary camera + mic transceivers
         ['audio', 'video'].forEach((kind) => {
             const track = this.local.getTracks().find((t) => t.kind === kind);
             let transceiver;
@@ -101,15 +105,52 @@ export class Call {
             if (kind === 'video') this.preferVp8(transceiver);
         });
 
+        // If we are already sharing our screen when a new peer joins, attach it immediately
+        if (this.screenStream) {
+            this._attachScreenToPeer(peer, this.screenStream);
+        }
+
         pc.ontrack = (event) => {
-            // Only reachable for a transceiver we did not create; wire it as a last resort.
+            // Attach E2EE receiver transform immediately for dynamically added screen tracks
             if (this.e2ee.supported && !event.receiver.transform) {
                 event.receiver.transform = this.e2ee.receiverTransform(id);
             }
-            peer.stream.addTrack(event.track);
+
+            const incomingStream = event.streams && event.streams[0];
+            const isPrimaryTrack =
+                event.track.kind === 'audio' ||
+                (event.track.kind === 'video' && peer.stream.getVideoTracks().length === 0);
+
+            if (isPrimaryTrack) {
+                peer.stream.addTrack(event.track);
+                return;
+            }
+
+            // Secondary video track = remote peer's screen share
+            if (!peer.screenStream) {
+                peer.screenStream = incomingStream || new MediaStream();
+            }
+            if (!peer.screenStream.getTracks().includes(event.track)) {
+                peer.screenStream.addTrack(event.track);
+            }
+
+            this.emit('onPeerScreen', peer, peer.screenStream);
+
+            const cleanupRemoteScreen = () => {
+                if (peer.screenStream) {
+                    peer.screenStream = null;
+                    this.emit('onPeerScreenGone', peer.id);
+                }
+            };
+
+            event.track.onended = cleanupRemoteScreen;
+            event.track.onmute = cleanupRemoteScreen;
         };
+
         pc.onicecandidate = (event) => {
-            if (event.candidate) this.signal.send({ type: 'new-ice-candidate', to: id, candidate: event.candidate });
+            if (event.candidate) {
+                this.signal.send({ type: 'new-ice-candidate', to: id, candidate: event.candidate });
+            }
         };
         pc.onconnectionstatechange = () => this.emit('onPeerState', peer, pc.connectionState);
 
@@ -123,7 +164,60 @@ export class Call {
         return peer;
     }
 
-    // The frame transform only knows VP8's clear-header layout, so pin video to it.
+    _attachScreenToPeer(peer, stream) {
+        if (peer.screenSenders.length) return;
+
+        stream.getTracks().forEach((track) => {
+            const sender = peer.pc.addTrack(track, stream);
+            const transceiver = peer.pc.getTransceivers().find((t) => t.sender === sender);
+
+            if (this.e2ee.supported && transceiver) {
+                transceiver.sender.transform = this.e2ee.senderTransform(peer.id);
+                if (track.kind === 'video') this.preferVp8(transceiver);
+            }
+            peer.screenSenders.push(sender);
+        });
+    }
+
+    async addScreenStream(stream) {
+        this.screenStream = stream;
+        const tasks = [];
+
+        this.peers.forEach((peer) => {
+            this._attachScreenToPeer(peer, stream);
+            tasks.push(this.renegotiate(peer));
+        });
+
+        await Promise.all(tasks);
+    }
+
+    async removeScreenStream() {
+        this.screenStream = null;
+        const tasks = [];
+
+        this.peers.forEach((peer) => {
+            if (!peer.screenSenders.length) return;
+            peer.screenSenders.forEach((sender) => {
+                try {
+                    peer.pc.removeTrack(sender);
+                } catch (err) {
+                    /* ignore already closed */
+                }
+            });
+            peer.screenSenders = [];
+            tasks.push(this.renegotiate(peer));
+        });
+
+        await Promise.all(tasks);
+    }
+
+    async renegotiate(peer) {
+        if (peer.pc.signalingState !== 'stable') return;
+        const offer = await peer.pc.createOffer();
+        await peer.pc.setLocalDescription(offer);
+        this.signal.send({ type: 'video-offer', to: peer.id, sdp: peer.pc.localDescription });
+    }
+
     preferVp8(transceiver) {
         try {
             const caps = RTCRtpSender.getCapabilities('video');
@@ -209,7 +303,7 @@ export class Call {
         this.signal.send({ type: 'leave' });
         [...this.peers.keys()].forEach((id) => this.drop(id));
         if (this.local) this.local.getTracks().forEach((t) => t.stop());
-        // let the leave message flush before the socket goes away
+        if (this.screenStream) this.screenStream.getTracks().forEach((t) => t.stop());
         setTimeout(() => {
             this.signal.close();
             this.e2ee.dispose();

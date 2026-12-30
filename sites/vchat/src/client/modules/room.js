@@ -1,3 +1,4 @@
+// modules/room.js
 import { Call } from '../app/call.js';
 import { SignalClient } from '../app/signal.js';
 import { state, go, ensureConfig } from '../app/state.js';
@@ -14,7 +15,7 @@ export default function roomModule(sb) {
 
     const status = (text) => $('#room-status').text(text || '');
 
-    function addTile(id, name, stream, isLocal) {
+    function addTile(id, name, stream, isLocal, isScreen = false) {
         if ($(`.tile[data-peer="${id}"]`).length) return;
 
         const video = document.createElement('video');
@@ -23,9 +24,18 @@ export default function roomModule(sb) {
         video.muted = !!isLocal;
         video.srcObject = stream;
 
+        const label = isScreen
+            ? isLocal
+                ? `${name}'s screen (you)`
+                : `${name}'s screen`
+            : isLocal
+                ? `${name} (you)`
+                : name;
+
         $('<figure class="tile">')
+            .toggleClass('screen-tile', isScreen)
             .attr('data-peer', id)
-            .append(video, $('<figcaption>').text(isLocal ? `${name} (you)` : name))
+            .append(video, $('<figcaption>').text(label))
             .appendTo('#grid');
     }
 
@@ -49,31 +59,38 @@ export default function roomModule(sb) {
     }
 
     function cleanup() {
+        sb.fire('screenshare:stop').catch(() => { });
+        removeTile('local-screen');
         if (!call) return;
         call.close();
         call = null;
     }
 
     function bindControls() {
-        $('#btn-mic').on('click', (e) => {
+        $('#btn-mic').off('click.room').on('click.room', (e) => {
             const muted = $(e.currentTarget).attr('aria-pressed') !== 'true';
             call && call.setAudio(!muted);
             $(e.currentTarget).attr('aria-pressed', String(muted)).text(muted ? 'Unmute' : 'Mute');
         });
 
-        $('#btn-cam').on('click', (e) => {
+        $('#btn-share').off('click.room').on('click.room', (e) => {
+            e.preventDefault();
+            sb.fire('screenshare:toggle').catch(() => { });
+        });
+
+        $('#btn-cam').off('click.room').on('click.room', (e) => {
             const off = $(e.currentTarget).attr('aria-pressed') !== 'true';
             call && call.setVideo(!off);
             $(e.currentTarget).attr('aria-pressed', String(off)).text(off ? 'Camera on' : 'Camera off');
         });
 
-        $('#btn-leave').on('click', () => {
+        $('#btn-leave').off('click.room').on('click.room', () => {
             cleanup();
             state.room = null;
             go('lobby');
         });
 
-        $('#copy-invite').on('click', async (e) => {
+        $('#copy-invite').off('click.room').on('click.room', async (e) => {
             const link = `${location.origin}${location.pathname}?room=${encodeURIComponent(state.room)}`;
             try {
                 await navigator.clipboard.writeText(link);
@@ -83,7 +100,7 @@ export default function roomModule(sb) {
             }
         });
 
-        $('#chat-form').on('submit', (e) => {
+        $('#chat-form').off('submit.room').on('submit.room', (e) => {
             e.preventDefault();
             const text = $('#chat-input').val().trim();
             if (!text || !call) return;
@@ -109,12 +126,16 @@ export default function roomModule(sb) {
             hooks: {
                 onLocal: (stream) => addTile('local', state.name, stream, true),
                 onJoined: (m) => {
-                    state.name = m.username; // server may de-duplicate the name
+                    state.name = m.username;
                     status(m.peers.length ? '' : 'You are the only one here. Share the invite link.');
                 },
                 onPeer: (peer) => addTile(peer.id, peer.username, peer.stream, false),
+                onPeerScreen: (peer, stream) =>
+                    addTile(`${peer.id}-screen`, peer.username, stream, false, true),
+                onPeerScreenGone: (peerId) => removeTile(`${peerId}-screen`),
                 onPeerGone: (id) => {
                     removeTile(id);
+                    removeTile(`${id}-screen`);
                     $('#safety-list li').filter((_, el) => $(el).attr('data-peer') === id).remove();
                 },
                 onPeerState: (peer, st) => {
@@ -152,7 +173,24 @@ export default function roomModule(sb) {
     return {
         load() {
             sb.add('view:room', () => enter());
-            // Leaving the room by any route (back button, hash edit) must hang up.
+
+            // React to screenShare module toggle events
+            sb.add('screenshare:started', ({ stream }) => {
+                $('#btn-share').attr('aria-pressed', 'true').text('Stop Sharing');
+                addTile('local-screen', state.name, stream, true, true);
+                if (call) {
+                    return call.addScreenStream(stream);
+                }
+            });
+
+            sb.add('screenshare:stopped', () => {
+                $('#btn-share').attr('aria-pressed', 'false').text('Share Screen');
+                removeTile('local-screen');
+                if (call) {
+                    return call.removeScreenStream();
+                }
+            });
+
             sb.add('route:start', (data) => {
                 if (data.path !== 'room') cleanup();
             });

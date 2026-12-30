@@ -9,12 +9,14 @@ import lobbyModule from './modules/lobby.js';
 import roomModule from './modules/room.js';
 import themeModule from './modules/theme.js';
 import inviteModule from './modules/invite.js';
+import screenModule from './modules/screen.js';
 import backgroundModule from './modules/background.js';
 
 FEAR.configure({ logLevel: 2, name: 'vchat' });
 
 FEAR.create('auth', authModule);
 FEAR.create('lobby', lobbyModule);
+FEAR.create('screen', screenModule);
 FEAR.create('room', roomModule);
 FEAR.create('invite', inviteModule);
 FEAR.create('background', backgroundModule, { hookCamera: true });
@@ -59,6 +61,13 @@ function main() {
         .then(() => FEAR.boot()) // once, before the parallel module starts (boot() isn't re-entrant)
         .then(() => FEAR.start(['auth', 'lobby', 'room', 'invite', 'theme', 'background']))
         .then(() => {
+            FEAR.start('screen', {
+                toggleButton: null, // Handled by roomModule's #btn-share click listener
+                screenVideo: null,  // Handled dynamically via addTile('local-screen', ...)
+                screenContainer: null
+            })
+        })
+         .then(() => { 
             const router = new Router({
                 container: '#app',
                 defaultRoute: 'lobby',
