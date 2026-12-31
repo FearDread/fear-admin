@@ -1,0 +1,7 @@
+const card=(h,p)=>`<div class="card"><h3>${h}</h3><p>${p}</p></div>`, grid=a=>`<div class="grid">${a.map(x=>card(...x)).join('')}</div>`;
+export const pages={
+ home:`<h1>Future<br>Engineering<br>And Research</h1><p>We build tailored digital tech stacks that help small businesses and local economies grow.</p><p><a href="#platform">&gt; explore the platform_</a></p>`+grid([['Build','Stacks shaped around how your business works.'],['Run','Linux, cloud, networking and DevOps.'],['Research','Experiments that become working tools.']]),
+ platform:`<h2>// the platform</h2>`+grid([['FEAR Commerce','A backend ecommerce platform for small sellers.'],['eFear.shop','A Next.js storefront built on it. <a href="https://efear.shop" target="_blank" rel="noopener">Visit</a>'],['V-Chat','Built for live selling and events.'],['FEAR Agent','A console for managing clients and monitoring infrastructure.']]),
+ services:`<h2>// services</h2>`+grid([['Web applications','Full-stack sites, storefronts and dashboards.'],['Infrastructure','Linux administration, AWS and networking.'],['DevOps','Deployment, reverse proxies and monitoring.'],['Self-hosting','Own your stack and your data.']]),
+ contact:`<h2>// open a channel</h2><p>Tell us what your business needs to build.</p>`+grid([['GitHub','<a href="https://github.com/FearDread" target="_blank" rel="noopener">github.com/FearDread</a>'],['Shop','<a href="https://efear.shop" target="_blank" rel="noopener">efear.shop</a>']])
+};
