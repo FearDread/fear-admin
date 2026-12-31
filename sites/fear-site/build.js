@@ -138,63 +138,68 @@ function writeManifest(manifest) {
     fs.writeFileSync(path.join(OUT, 'manifest.json'), JSON.stringify(manifest, null, 2));
 }
 
-async function build() {
-    requireExists(path.join(PUB, 'index.html'), 'SPA page shell');
-    requireExists(path.join(SRC, 'main.js'), 'SPA bundle entry point');
+function watchAll(common) {
+    const contexts = [];
+    const start = (chain, { entry, output }) => chain
+        .then(() => esbuild.context({
+            ...common,
+            entryPoints: [path.join(SRC, entry)],
+            outfile: path.join(OUT, output)
+        }))
+        .then((context) => context.watch().then(() => { contexts.push(context); }));
 
-    checkModules();
-
-    cleanBuild();
-    copyPublic();
-
-    const common = {
-        bundle: true,
-        minify: minify,
-        sourcemap: watch,
-        format: 'esm',
-        target: 'es2022',
-        platform: 'browser',
-        logLevel: 'info',
-    };
-
-    if (watch) {
-        const contexts = [];
-
-        for (const { entry, output } of entries) {
-            const context = await esbuild.context({
-                ...common,
-                entryPoints: [path.join(SRC, entry)],
-                outfile: path.join(OUT, output)
-            });
-
-            await context.watch();
-            contexts.push(context);
-        }
-
+    return entries.reduce(start, Promise.resolve()).then(() => {
         updateBuildVersion();
         watchPublic();
 
         console.log('\n✓ FEAR SPA development mode active\n  Watching src/ and public/\n  Press Ctrl+C to stop.');
 
-        process.on('SIGINT', async () => {
-            await Promise.all(contexts.map((c) => c.dispose()));
-            process.exit(0);
+        process.on('SIGINT', () => {
+            Promise.all(contexts.map((c) => c.dispose()))
+                .then(() => process.exit(0))
+                .catch(() => process.exit(1));
         });
-        return;
-    }
+    });
+}
 
-    await Promise.all(entries.map(({ entry, output }) => esbuild.build({
+function buildOnce(common) {
+    return Promise.all(entries.map(({ entry, output }) => esbuild.build({
         ...common,
         entryPoints: [path.join(SRC, entry)],
         outfile: path.join(OUT, output)
-    })));
+    }))).then(() => {
+        const manifest = versionAssets();
+        rewriteIndex(manifest);
+        updateBuildVersion(); // any remaining __BUILD__ placeholders in index.html
+        writeManifest(manifest);
 
-    const manifest = versionAssets();
-    rewriteIndex(manifest);
-    updateBuildVersion(); // any remaining __BUILD__ placeholders in index.html
-    writeManifest(manifest);
+        console.log(`\n✓ Built → ${path.relative(process.cwd(), OUT)}/`);
+    });
+}
 
-    console.log(`\n✓ Built → ${path.relative(process.cwd(), OUT)}/`);
+function build() {
+    // Run setup inside the chain so a thrown error reaches .catch() below
+    return Promise.resolve().then(() => {
+        requireExists(path.join(PUB, 'index.html'), 'SPA page shell');
+        requireExists(path.join(SRC, 'main.js'), 'SPA bundle entry point');
+
+        checkModules();
+
+        cleanBuild();
+        copyPublic();
+
+        const common = {
+            bundle: true,
+            minify: minify,
+            sourcemap: watch,
+            format: 'esm',
+            target: 'es2022',
+            platform: 'browser',
+            logLevel: 'info',
+        };
+
+        return watch ? watchAll(common) : buildOnce(common);
+    });
 }
 
 build().catch((err) => {

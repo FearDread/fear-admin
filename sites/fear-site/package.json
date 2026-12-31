@@ -7,11 +7,6 @@
     "dev": "node build.js --watch",
     "start": "node server.js"
   },
-  "dependencies": {
-    "@feardread/fear": "^3.0.1",
-    "jquery": "3.7.1"
-  },
-  "devDependencies": {
-    "esbuild": "^0.25.0"
-  }
+  "dependencies": { "@feardread/fear": "^3.0.1", "jquery": "3.7.1" },
+  "devDependencies": { "esbuild": "^0.25.0" }
 }
