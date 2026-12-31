@@ -1,0 +1,12 @@
+main { padding-bottom: 2rem; }
+main > :not(.akk-bleed) { max-width: 1140px; margin-inline: auto; padding-inline: 15px; }
+img { max-width: 100%; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 1rem; }
+.akk-row { display: flex; flex-wrap: wrap; align-items: center; gap: 1.25rem; }
+.akk-menu { display: flex; flex-wrap: wrap; gap: 1.25rem; margin: 0; padding: 0; list-style: none; text-transform: uppercase; }
+.product-box select { margin-bottom: .5rem; }
+.product-box .btn { padding: 8px 14px; font-size: 12px; }
+.theme-card { max-width: 480px; }
+main > .breadcrumb-section { margin-bottom: 2rem; }
+.akk-slide { min-height: 520px; display: flex; align-items: center; background-size: cover; background-position: center; }
+.akk-search { flex: 1 1 240px; max-width: 480px; }

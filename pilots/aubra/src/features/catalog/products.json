@@ -1,0 +1,64 @@
+[
+ {
+  "id": 1,
+  "name": "Crochet Blanket",
+  "price": 45,
+  "discount": 0,
+  "stock": 5,
+  "category": "yarn",
+  "shortDetails": "Sample item. Replace with your own description.",
+  "pictures": [
+   "/spices/images/spices/product/1.jpg"
+  ],
+  "size": [
+   "Baby",
+   "Throw"
+  ],
+  "variants": [
+   {
+    "color": "cream",
+    "images": "/spices/images/spices/product/1.jpg"
+   },
+   {
+    "color": "sage",
+    "images": "/spices/images/spices/product/1.jpg"
+   }
+  ]
+ },
+ {
+  "id": 2,
+  "name": "Wooden Name Sign",
+  "price": 30,
+  "discount": 0,
+  "stock": 5,
+  "category": "wood",
+  "shortDetails": "Sample item. Replace with your own description.",
+  "pictures": [
+   "/spices/images/spices/product/2.jpg"
+  ]
+ },
+ {
+  "id": 3,
+  "name": "Soy Candle",
+  "price": 14,
+  "discount": 0,
+  "stock": 5,
+  "category": "home",
+  "shortDetails": "Sample item. Replace with your own description.",
+  "pictures": [
+   "/spices/images/spices/product/3.jpg"
+  ]
+ },
+ {
+  "id": 4,
+  "name": "Seasonal Wreath",
+  "price": 38,
+  "discount": 0,
+  "stock": 5,
+  "category": "home",
+  "shortDetails": "Sample item. Replace with your own description.",
+  "pictures": [
+   "/spices/images/spices/product/4.jpg"
+  ]
+ }
+]

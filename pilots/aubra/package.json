@@ -1,0 +1,29 @@
+{
+ "name": "aubras-craft-korner",
+ "private": true,
+ "scripts": {
+  "dev": "next dev",
+  "build": "next build",
+  "start": "next start",
+  "css": "sass --no-source-map --quiet src/styles/scss:public/assets/css",
+  "css:watch": "npm run css -- --watch",
+  "predev": "npm run css",
+  "prebuild": "npm run css"
+ },
+ "dependencies": {
+  "next": "^16",
+  "react": "^19",
+  "react-dom": "^19",
+  "@reduxjs/toolkit": "^2",
+  "react-redux": "^9",
+  "react-slick": "^0.30"
+ },
+ "devDependencies": {
+  "typescript": "^5",
+  "@types/react": "^19",
+  "@types/react-dom": "^19",
+  "@types/node": "^22",
+  "@types/react-slick": "^0.23",
+  "sass": "~1.77"
+ }
+}

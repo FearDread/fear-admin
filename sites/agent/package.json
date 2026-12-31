@@ -11,5 +11,8 @@
   },
   "devDependencies": {
     "esbuild": "^0.25.0"
+  },
+  "dependencies": {
+    "@feardread/fear": "^3.0.1"
   }
 }

@@ -1,9 +1,10 @@
 const path = require('path');
-const FearServer = require('../../backend/src/FEARServer');
+const FEAR = require('@feardread/fear');
+//const FearServer = require('../../backend/src/FEARServer.js');
 const gate = require('../../backend/src/libs/gate');
 
 function main() {
-    const server = new FearServer();
+    const server = new FEAR.FearServer();
     const dir = path.resolve(__dirname);
 
     return server.initialize({
