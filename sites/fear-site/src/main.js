@@ -2,7 +2,7 @@ import $ from './lib/jquery.js';
 import { FEAR } from './lib/jquery_gui.js';
 
 // Start order matters: terminal listens for the router's first event
-const MODULES = ['terminal', 'intro', 'router', 'molecules'];
+const MODULES = ['terminal', 'intro', 'chrome', 'dashboard', 'contact', 'router', 'atoms'];
 
 function main() {
     const gui = FEAR.configure({ logLevel: 2 });
