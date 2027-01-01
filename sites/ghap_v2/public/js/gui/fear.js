@@ -512,6 +512,7 @@
         config = $GUI.utils.merge({}, defaults, options);
 
         const domModules = [];
+
         if (config.modules.vegas) domModules.push(initVegas());
         if (config.modules.particles) domModules.push(initParticles());
         if (config.modules.swiper) domModules.push(initSwiper());
