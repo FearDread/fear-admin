@@ -15,7 +15,8 @@ export default function (gui, $) {
 
                 sb.emit('route:change', r);
             };
- // Card spotlight follows the pointer
+
+            // Card spotlight follows the pointer
             $(document).on('mousemove.fear', '.card', function (e) {
 
                 const box = this.getBoundingClientRect();
