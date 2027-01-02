@@ -2,14 +2,20 @@
 module.exports = {
   apps: [
     {
-      name: "efear.shop",
-      script: "yarn",
-      args: "run start",
-      cwd: "/home/feardread/_workspace/_git/fear-admin/stores/enext", // Recommended to ensure Yarn finds package.json
-      interpreter: "none", // Prevents PM2 from trying to run the Yarn binary with Node
+      name: 'efear.shop',
+      script: './node_modules/next/dist/bin/next',
+      args: 'start',
+      cwd: __dirname,
+      exec_mode: 'fork',
+      instances: 1,
+      env_file: '.env', // Change to '.env.production' if you use a production env file
       env: {
-        NODE_ENV: "production",
+        NODE_ENV: 'production',
+        PORT: 3000,
       },
+      log_date_format: 'YYYY-MM-DD HH:mm:ss Z',
+      error_file: './logs/pm2-error.log',
+      out_file: './logs/pm2-out.log',
     },
   ],
 };
