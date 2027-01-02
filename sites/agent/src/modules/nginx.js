@@ -101,6 +101,12 @@ export default function register(FEAR) {
           ${tile('activity', 'Avg response', 'avg')}
         </div>
         <section class="panel graph-card ng-vhosts">
+                <div class="ng-row">
+          <section class="panel"><h2>${icon('activity')} Response time</h2>
+            <div class="ng-plot"><canvas data-r="line"></canvas>
+              <div class="ng-empty" data-r="lineEmpty">Not enough history yet. Run a check or start the monitor to build a trend.</div></div></section>
+          <section class="panel"><h2>${icon('zap')} Fleet health</h2><div class="ng-plot"><canvas data-r="ring"></canvas></div></section>
+        </div>
           <div class="row-between graph-head">
             <h2>${icon('globe')} Vhost topology</h2>
             <div class="topo-tabs" role="tablist" aria-label="Topology view mode">
@@ -115,15 +121,7 @@ export default function register(FEAR) {
             <canvas id="vhost-mesh" class="graph-canvas" data-r="vhostMesh" role="img" aria-label="Radial mesh of nginx hub, vhosts, and upstream DNS targets"></canvas>
           </div>
         </section>
-        <div class="ng-row">
-          <section class="panel"><h2>${icon('activity')} Response time</h2>
-            <div class="ng-plot"><canvas data-r="line"></canvas>
-              <div class="ng-empty" data-r="lineEmpty">Not enough history yet. Run a check or start the monitor to build a trend.</div></div></section>
-          <section class="panel"><h2>${icon('zap')} Fleet health</h2><div class="ng-plot"><canvas data-r="ring"></canvas></div></section>
-        </div>
 
-        <section class="panel graph-card ng-vhosts"><h2>${icon('globe')} Vhost topology</h2>
-          <div class="graph-stage"><canvas id="vhost-net" class="graph-canvas" data-r="vhosts" role="img" aria-label="Traffic from nginx to each vhost and its DNS target"></canvas></div></section>
         <section class="panel"><h2>${icon('shield')} Certificates</h2><div class="ng-body" data-r="certs"></div></section>
         <section class="panel"><h2>${icon('server')} Vhosts</h2><div class="ng-body"><div class="ng-hosts" data-r="hosts"></div></div></section>
         <section class="panel"><h2>${icon('circle-alert')} Events</h2><ul class="ng-ev" data-r="events"></ul></section>
