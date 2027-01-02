@@ -69,63 +69,28 @@ _________________________
 
     FEAR.prototype = {
         constructor: FEAR,
-        getStripe() {
-            return this.stripe;
-        },
-        getPassport() {
-            return this.passport;
-        },
+        getGate() { return this.gate },
+        getStripe() { return this.stripe },
+        getPassport() { return this.passport },
+        getApp() { return this.app },
+        getLogger() { return this.logger },
+        getDatabase() { return this.db },
+        getEnvironment() { return this.env },
+        getCloud() { return this.cloud },
+        getRouter() { return this.Router },
+        getValidator() { return this.validator },
+        getJoi() { return this.joi },
+        getHandler() { return this.handler },
+        getPaypal() { return this.paypal },
+        getSignal() { return this.signal },
+        getVchatAuth() { return this.vchatAuth },
+        getMailer() { return this.mailer },
+        getCorsConfigValue() { return this.corsConfig },
+        getExcludedRoutes() { return [...this.excludedRoutes] },
+        getRateLimiter() { return this.limiter },
         clearGlobal() {
             delete global.FearRouter;
             return this;
-        },
-        getApp() {
-            return this.app;
-        },
-        getLogger() {
-            return this.logger;
-        },
-        getDatabase() {
-            return this.db;
-        },
-        getEnvironment() {
-            return this.env;
-        },
-        getCloud() {
-            return this.cloud;
-        },
-        getRouter() {
-            return this.Router;
-        },
-        getValidator() {
-            return this.validator;
-        },
-        getJoi() {
-            return this.joi;
-        },
-        getHandler() {
-            return this.handler;
-        },
-        getPaypal() {
-            return this.paypal;
-        },
-        getSignal() {
-            return this.signal;
-        },
-        getVchatAuth() {
-            return this.vchatAuth;
-        },
-        getMailer() {
-            return this.mailer;
-        },
-        getCorsConfigValue() {
-            return this.corsConfig;
-        },
-        getExcludedRoutes() {
-            return [...this.excludedRoutes];
-        },
-        getRateLimiter() {
-            return this.limiter;
         },
 
         setupRateLimiter() {
@@ -156,6 +121,7 @@ _________________________
 
         setupDependencies() {
             this.logo = FEAR_LOGO;
+            this.gate = require('./libs/gate');
             this.logger = require("./libs/logger");
             this.passport = require('./libs/passport');
             this.morgan = require("./libs/logger/morgan");

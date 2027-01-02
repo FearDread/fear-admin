@@ -1,10 +1,9 @@
 const path = require('path');
-//const FEAR = require('@feardread/fear');
-const FearServer = require('../../backend/src/FEARServer.js');
+const FEAR = require('@feardread/fear');
 const gate = require('../../backend/src/libs/gate');
 
 function main() {
-    const server = new FearServer();
+    const server = new FEAR.FearServer();
     const dir = path.resolve(__dirname);
 
     return server.initialize({
@@ -13,7 +12,7 @@ function main() {
         build: 'build',
      })
         .then((fear) => {
-            gate.attach(fear, { spaDir: dir });   // must come first
+            fear.gate.attach(fear, { spaDir: dir });   // must come first
 
             return server.startServer();
         })
