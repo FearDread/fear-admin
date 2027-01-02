@@ -12,7 +12,7 @@ const DEFAULT_PROMPT =
     'Prefer defensive guidance: explain vulnerabilities, hardening, secure code, and how to detect and fix issues. ' +
     'Use fenced code blocks for code.';
 
-const BACKGROUNDS = ['matrix', 'network', 'grid', 'lightning', 'off'];
+const BACKGROUNDS = ['matrix', 'network', 'grid', 'lightning', 'atoms', 'off'];
 const THEMES = ['dark', 'light'];
 const PS_STRATEGIES = ['mobile', 'desktop', 'both'];
 const PS_COOLDOWNS = [[30, '30 seconds'], [60, '1 minute'], [120, '2 minutes'], [300, '5 minutes']];

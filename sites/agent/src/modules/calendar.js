@@ -273,7 +273,7 @@ export default function register(FEAR) {
           <button type="button" class="btn btn-sm cal-refresh">Retry</button></div>` : ''}
 
         <div class="cal-layout">
-          <section class="card card-quiet cal-main" aria-busy="${loading}">
+          <section class="card graph-stage card-quiet cal-main" aria-busy="${loading}">
             ${mode === 'month' ? monthView() : mode === 'agenda' ? agendaView() : timeGrid(visibleDays())}
           </section>
           <aside class="cal-side">${mini()}${upcoming()}</aside>

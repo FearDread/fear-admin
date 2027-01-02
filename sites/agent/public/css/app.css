@@ -12,7 +12,6 @@
    so the template's own values always win. */
 :where(:root) {
     --card-bg: color-mix(in srgb, var(--color-surface) 78%, transparent);
-    --card-bg: rgba(0,0,0,.5) !important;
     --card-spot: var(--color-primary);
     --bracket: var(--color-primary);
     --glow-strength: 0.3;
@@ -585,6 +584,61 @@ kbd {
 }
 
 /* .panel is the plain container other modules already use; new markup uses the template's .card (+ .card-quiet) instead */
+.card, .panel {
+    border-radius: var(--radius-xl);
+    border: 1px solid var(--color-line);
+    background-color: var(--card-bg);
+    min-width: 0;
+    transition: transform .26s cubic-bezier(.2,.8,.2,1),box-shadow .3s,border-color .3s;
+    position: relative;
+    /* background: var(--color-sunken, #03060c); */
+}
+
+    .card:before, .panel:before {
+        content: "";
+        border-radius: inherit;
+        pointer-events: none;
+        z-index: 3;
+        background: radial-gradient(260px circle at var(--cx,50%) var(--cy,50%), var(--card-spot), transparent 62%);
+        -webkit-mask-composite: xor;
+        opacity: 0;
+        -webkit-mask-composite: xor;
+        -webkit-mask-source-type: auto,auto;
+        -webkit-mask-composite: xor;
+        -webkit-mask-source-type: auto,auto;
+        padding: 1px;
+        transition: opacity .3s;
+        position: absolute;
+        inset: -1px;
+        -webkit-mask-image: linear-gradient(#000 0 0),linear-gradient(#000 0 0);
+        -webkit-mask-position: 0 0,0 0;
+        -webkit-mask-size: auto,auto;
+        -webkit-mask-repeat: repeat,repeat;
+        -webkit-mask-clip: content-box,border-box;
+        -webkit-mask-origin: content-box,border-box;
+        -webkit-mask-composite: xor;
+        mask-composite: exclude;
+        -webkit-mask-source-type: auto,auto;
+        mask-mode: match-source,match-source
+    }
+
+    .card:after, .panel:after {
+        content: "";
+        pointer-events: none;
+        z-index: 3;
+        --b: var(--bracket);
+        background: linear-gradient(var(--b), var(--b)) 0 0 / 12px 2px, linear-gradient(var(--b), var(--b)) 0 0 / 2px 12px, linear-gradient(var(--b), var(--b)) 100% 0 / 12px 2px, linear-gradient(var(--b), var(--b)) 100% 0 / 2px 12px, linear-gradient(var(--b), var(--b)) 0 100% / 12px 2px, linear-gradient(var(--b), var(--b)) 0 100% / 2px 12px, linear-gradient(var(--b), var(--b)) 100% 100% / 12px 2px, linear-gradient(var(--b), var(--b)) 100% 100% / 2px 12px;
+        opacity: 0;
+        background-repeat: no-repeat;
+        transition: inset .38s cubic-bezier(.2,1.4,.3,1),opacity .22s;
+        position: absolute;
+        inset: 4px
+    }
+
+    .card:hover {
+        box-shadow: 0 0 60px -22px #14d98a
+    }
+
 .panel {
     background: var(--card-bg);
     border: 1px solid var(--color-line);
@@ -3145,7 +3199,7 @@ input:disabled {
 .graph-stage {
     position: relative;
     width: 100%;
-    height: 700px;
+    min-height:500px;
     background: var(--color-sunken);
 }
 
@@ -3188,6 +3242,7 @@ input:disabled {
 .ng-vhosts .graph-stage {
     overflow-x: auto;
     overflow-y: hidden;
+    min-height:600px;
 }
 
 #vhost-net {
@@ -3361,7 +3416,7 @@ input:disabled {
 .graph-stage {
     position: relative;
     width: 100%;
-    min-height: 660px;
+    min-height: 500px;
     border-radius: 0.5rem;
     overflow: hidden;
     border: 1px solid var(--color-line-strong, rgba(56, 189, 248, 0.24));

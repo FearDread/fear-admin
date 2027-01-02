@@ -12,7 +12,7 @@
 
 const $ = window.jQuery;
 
-export const BG_MODES = ['matrix', 'network', 'grid', 'lightning', 'off'];
+export const BG_MODES = ['matrix', 'network', 'grid', 'lightning', 'atoms', 'off'];
 
 const GREEN = '43,255,136';
 const RED = '236,17,17';
@@ -48,6 +48,8 @@ export default function register(FEAR) {
         let flash = 0;
         let flashRgb = GREEN;
         let nextBolt = 0;
+        let atoms = null;
+
         const mouse = { x: -9999, y: -9999 };
         const cam = { x: 0, y: 0 }; // smoothed cursor offset for the grid's parallax
         const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -245,6 +247,144 @@ export default function register(FEAR) {
             ctx.moveTo(pts[0][0], pts[0][1]);
             for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
         };
+        // ---- atoms
+
+        const initAtoms = () => {
+            const count = Math.max(4, Math.min(11, Math.round((w * h) / 145000)));
+            atoms = Array.from({ length: count }, () => {
+                const rad = rnd(44, 86);
+                const rings = 2 + ((Math.random() * 2) | 0); // 2 or 3 orbital shells
+                const nucCount = 5 + ((Math.random() * 5) | 0);
+                const nucleons = Array.from({ length: nucCount }, (_, k) => {
+                    const ang = (k / nucCount) * Math.PI * 2 + rnd(-0.3, 0.3);
+                    const dist = k === 0 ? 0 : rnd(2, 6.5);
+                    return {
+                        ox: Math.cos(ang) * dist,
+                        oy: Math.sin(ang) * dist,
+                        proton: k % 2 === 0, // protons in RED, neutrons in GREEN
+                    };
+                });
+
+                const shells = Array.from({ length: rings }, (_, rIdx) => ({
+                    tilt: (rIdx / rings) * Math.PI + rnd(-0.25, 0.25),
+                    rx: rad * rnd(0.85, 1.15),
+                    ry: rad * rnd(0.28, 0.44),
+                    theta: rnd(0, Math.PI * 2),
+                    speed: (rIdx % 2 === 0 ? 1 : -1) * rnd(0.022, 0.045),
+                    red: Math.random() < 0.22,
+                }));
+
+                return {
+                    x: rnd(rad, Math.max(rad + 1, w - rad)),
+                    y: rnd(rad, Math.max(rad + 1, h - rad)),
+                    vx: rnd(-0.18, 0.18),
+                    vy: rnd(-0.18, 0.18),
+                    rad,
+                    spin: rnd(0, Math.PI * 2),
+                    vSpin: rnd(-0.004, 0.004),
+                    nucleons,
+                    shells,
+                };
+            });
+        };
+
+        const drawAtoms = () => {
+            atoms.forEach((a) => {
+                if (!reduced) {
+                    // Gentle cursor magnetic pull when pointer is near
+                    const dx = mouse.x - a.x;
+                    const dy = mouse.y - a.y;
+                    const dist = Math.hypot(dx, dy);
+                    if (mouse.x > -9000 && dist > 10 && dist < 240) {
+                        const pull = (1 - dist / 240) * 0.012;
+                        a.vx += (dx / dist) * pull;
+                        a.vy += (dy / dist) * pull;
+                    }
+
+                    // Clamp drift velocity
+                    const spd = Math.hypot(a.vx, a.vy);
+                    if (spd > 0.35) {
+                        a.vx = (a.vx / spd) * 0.35;
+                        a.vy = (a.vy / spd) * 0.35;
+                    }
+
+                    a.x += a.vx;
+                    a.y += a.vy;
+                    a.spin += a.vSpin;
+
+                    if (a.x < a.rad * 0.5 || a.x > w - a.rad * 0.5) a.vx *= -1;
+                    if (a.y < a.rad * 0.5 || a.y > h - a.rad * 0.5) a.vy *= -1;
+                }
+
+                // 1. Orbital rings & electrons
+                a.shells.forEach((s) => {
+                    if (!reduced) s.theta += s.speed;
+                    const rgb = s.red ? RED : GREEN;
+                    const cosT = Math.cos(s.tilt);
+                    const sinT = Math.sin(s.tilt);
+
+                    // Elliptical orbital path
+                    ctx.save();
+                    ctx.translate(a.x, a.y);
+                    ctx.rotate(s.tilt);
+                    ctx.strokeStyle = `rgba(${rgb},0.16)`;
+                    ctx.lineWidth = 1;
+                    ctx.beginPath();
+                    ctx.ellipse(0, 0, s.rx, s.ry, 0, 0, Math.PI * 2);
+                    ctx.stroke();
+                    ctx.restore();
+
+                    // Short motion trail behind the electron
+                    for (let step = 4; step >= 1; step--) {
+                        const ta = s.theta - s.speed * step * 2.2;
+                        const lx = Math.cos(ta) * s.rx;
+                        const ly = Math.sin(ta) * s.ry;
+                        const px = a.x + lx * cosT - ly * sinT;
+                        const py = a.y + lx * sinT + ly * cosT;
+                        ctx.fillStyle = `rgba(${rgb},${0.22 * (1 - step / 5)})`;
+                        ctx.beginPath();
+                        ctx.arc(px, py, 1.5, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+
+                    // Active electron + soft glow halo
+                    const ex = Math.cos(s.theta) * s.rx;
+                    const ey = Math.sin(s.theta) * s.ry;
+                    const px = a.x + ex * cosT - ey * sinT;
+                    const py = a.y + ex * sinT + ey * cosT;
+
+                    ctx.fillStyle = `rgba(${rgb},0.22)`;
+                    ctx.beginPath();
+                    ctx.arc(px, py, 5.5, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    ctx.fillStyle = s.red ? 'rgba(255,215,215,0.92)' : 'rgba(215,255,232,0.92)';
+                    ctx.beginPath();
+                    ctx.arc(px, py, 2.1, 0, Math.PI * 2);
+                    ctx.fill();
+                });
+
+                // 2. Nucleus (protons & neutrons cluster)
+                const cosS = Math.cos(a.spin);
+                const sinS = Math.sin(a.spin);
+                a.nucleons.forEach((n) => {
+                    const nx = a.x + n.ox * cosS - n.oy * sinS;
+                    const ny = a.y + n.ox * sinS + n.oy * cosS;
+                    const rgb = n.proton ? RED : GREEN;
+
+                    ctx.fillStyle = `rgba(${rgb},0.78)`;
+                    ctx.beginPath();
+                    ctx.arc(nx, ny, 2.7, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    // Specular highlight dot
+                    ctx.fillStyle = 'rgba(255,255,255,0.45)';
+                    ctx.beginPath();
+                    ctx.arc(nx - 0.7, ny - 0.7, 0.9, 0, Math.PI * 2);
+                    ctx.fill();
+                });
+            });
+        };
 
         const drawLightning = () => {
             if (!reduced && t >= nextBolt) {
@@ -290,6 +430,7 @@ export default function register(FEAR) {
             else if (mode === 'network') drawNetwork();
             else if (mode === 'grid') drawGrid();
             else if (mode === 'lightning') drawLightning();
+            else if (mode === 'atoms') drawAtoms();
         };
 
         const tick = (now) => {
@@ -316,11 +457,15 @@ export default function register(FEAR) {
             canvas.width = Math.round(w * dpr);
             canvas.height = Math.round(h * dpr);
             ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
             initMatrix();
             initNetwork();
             initLightning();
+            initAtoms();
+
             if (mode !== 'off') frame();
         };
+
 
         const setMode = (m) => {
             mode = BG_MODES.includes(m) ? m : 'matrix';
