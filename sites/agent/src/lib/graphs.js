@@ -1316,6 +1316,7 @@ export const graphs = {
         if (!canvas) {
             const noop = () => { };
             noop.update = () => { };
+            noop.resize = () => { };
             return noop;
         }
         const ctx = canvas.getContext('2d');
@@ -1327,7 +1328,7 @@ export const graphs = {
         });
 
         let width = 820;
-        let height = 380;
+        let height = 420;
         let rafId = 0;
         let lastTs = performance.now();
         let pulses = [];
@@ -1348,6 +1349,10 @@ export const graphs = {
                 const targetIp = (h.dns && Array.isArray(h.dns.A) && h.dns.A[0]) || 'NO_A_REC';
                 const state = !ok ? 'down' : (certDays != null && certDays <= 14) || (ms != null && ms >= 400) ? 'warn' : 'ok';
 
+                const httpCode = h.http ? (h.http.ok ? h.http.status : 'ERR') : null;
+                const httpsCode = h.https ? (h.https.ok ? h.https.status : 'ERR') : null;
+                const badge = httpsCode ? `S:${httpsCode}` : (httpCode ? `H:${httpCode}` : 'NO_PROBE');
+
                 if (!targetsMap.has(targetIp)) {
                     targetsMap.set(targetIp, { id: targetIp, label: shortLabel(targetIp, 16), hosts: [] });
                 }
@@ -1359,6 +1364,7 @@ export const graphs = {
                     targetIp,
                     ms,
                     certDays,
+                    badge,
                     state,
                     raw: h,
                 };
@@ -1372,8 +1378,9 @@ export const graphs = {
         function resize() {
             const dpr = window.devicePixelRatio || 1;
             const rect = canvas.getBoundingClientRect();
-            width = Math.max(300, rect.width || 820);
-            height = Math.max(280, rect.height || 380);
+            if (!rect.width || !rect.height) return;
+            width = Math.max(300, rect.width);
+            height = Math.max(320, rect.height);
             canvas.width = Math.round(width * dpr);
             canvas.height = Math.round(height * dpr);
             ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1386,6 +1393,13 @@ export const graphs = {
         const colorForState = (state) => {
             if (state === 'down') return palette.bad;
             if (state === 'warn') return palette.warn;
+            return palette.ok;
+        };
+
+        const colorForCert = (days) => {
+            if (days == null) return palette.line;
+            if (days < 0) return palette.bad;
+            if (days <= 14) return palette.warn;
             return palette.ok;
         };
 
@@ -1425,12 +1439,14 @@ export const graphs = {
             const cy = height / 2;
             const minDim = Math.min(width, height);
             const innerR = minDim * 0.25;
-            const outerR = minDim * 0.41;
+            const outerR = minDim * 0.42;
 
             ctx.fillStyle = palette.ink3;
             ctx.font = `600 10px ${palette.fontMono}`;
             ctx.textAlign = 'left';
             ctx.fillText(`TOPOLOGY.MESH // VHOSTS:${model.hosts.length} UPSTREAMS:${model.targets.length}`, 16, 20);
+            ctx.textAlign = 'right';
+            ctx.fillText('RING: TLS_90D', width - 16, 20);
 
             if (!model.hosts.length) {
                 ctx.fillStyle = palette.ink2;
@@ -1455,9 +1471,8 @@ export const graphs = {
             ctx.stroke();
             ctx.restore();
 
-            const slowDrift = now * 0.00012;
+            const slowDrift = now * 0.0001;
 
-            // Compute orbital positions for vhosts
             const vhostNodes = model.hosts.map((h, i) => {
                 const angle = (i / model.hosts.length) * Math.PI * 2 - Math.PI / 2 + slowDrift;
                 return {
@@ -1468,7 +1483,6 @@ export const graphs = {
                 };
             });
 
-            // Compute outer positions for grouped DNS targets
             const targetNodes = model.targets.map((t, i) => {
                 const linked = vhostNodes.filter((v) => v.item.targetIp === t.id);
                 const avgAngle = linked.length
@@ -1484,7 +1498,7 @@ export const graphs = {
 
             hitBoxes = [];
 
-            // Links + packet spawning
+            // Spokes & packet spawning
             vhostNodes.forEach((vn, idx) => {
                 const tn = targetById.get(vn.item.targetIp);
                 const isFocus = !hovered || hovered.item.host === vn.item.host;
@@ -1504,7 +1518,6 @@ export const graphs = {
                     });
                 }
 
-                // Core -> Vhost spoke
                 ctx.save();
                 ctx.strokeStyle = vn.item.state === 'down' ? palette.bad : palette.primary;
                 ctx.globalAlpha = isFocus ? 0.5 : 0.15;
@@ -1514,7 +1527,6 @@ export const graphs = {
                 ctx.lineTo(vn.x, vn.y);
                 ctx.stroke();
 
-                // Vhost -> DNS Target spoke
                 if (tn) {
                     ctx.setLineDash([3, 3]);
                     ctx.strokeStyle = palette.line;
@@ -1526,7 +1538,7 @@ export const graphs = {
                 ctx.restore();
             });
 
-            // Animate traveling packets
+            // Traveling data packets
             pulses = pulses.filter((p) => {
                 const vn = vhostNodes[p.idx];
                 if (!vn) return false;
@@ -1542,9 +1554,7 @@ export const graphs = {
                 }
                 const from = p.stage === 0 ? { x: cx, y: cy } : { x: vn.x, y: vn.y };
                 const to = p.stage === 0 ? { x: vn.x, y: vn.y } : { x: tn.x, y: tn.y };
-                const px = from.x + (to.x - from.x) * p.t;
-                const py = from.y + (to.y - from.y) * p.t;
-                drawGlowingPacket(ctx, px, py, p.color, 2.8);
+                drawGlowingPacket(ctx, from.x + (to.x - from.x) * p.t, from.y + (to.y - from.y) * p.t, p.color, 2.8);
                 return true;
             });
 
@@ -1558,29 +1568,43 @@ export const graphs = {
                 ctx.fillText(tn.target.label, tn.x, tn.y, 98);
             });
 
-            // Inner Vhost Orbital Nodes
+            // Inner Vhost Orbital Nodes with SSL Expiry Rings & Status Badges
             vhostNodes.forEach((vn) => {
                 const v = vn.item;
                 const accent = colorForState(v.state);
                 const isHov = hovered && hovered.item.host === v.host;
+                const ringR = isHov ? 18 : 15;
 
-                hitBoxes.push({ cx: vn.x, cy: vn.y, r: 18, item: v });
+                hitBoxes.push({ cx: vn.x, cy: vn.y, r: 20, item: v });
 
-                // Outer pulse ring
+                // SSL Expiry Track Ring (90-day gauge)
                 ctx.save();
-                ctx.strokeStyle = accent;
-                ctx.globalAlpha = isHov ? 0.9 : 0.4;
-                ctx.lineWidth = isHov ? 2 : 1.2;
+                ctx.strokeStyle = palette.track;
+                ctx.lineWidth = 2.5;
                 ctx.beginPath();
-                ctx.arc(vn.x, vn.y, isHov ? 16 : 13, 0, Math.PI * 2);
+                ctx.arc(vn.x, vn.y, ringR, 0, Math.PI * 2);
                 ctx.stroke();
 
-                // Core node
+                if (v.certDays != null) {
+                    const pct = Math.max(0.05, Math.min(1, v.certDays / 90));
+                    const certCol = colorForCert(v.certDays);
+                    ctx.strokeStyle = certCol;
+                    ctx.shadowColor = certCol;
+                    ctx.shadowBlur = palette.isDark ? 6 : 0;
+                    ctx.lineCap = 'round';
+                    ctx.beginPath();
+                    ctx.arc(vn.x, vn.y, ringR, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * pct);
+                    ctx.stroke();
+                }
+                ctx.restore();
+
+                // Core Hex/Circle Node
+                ctx.save();
                 ctx.shadowColor = accent;
                 ctx.shadowBlur = palette.isDark ? 10 : 0;
                 ctx.fillStyle = palette.surface;
                 ctx.beginPath();
-                ctx.arc(vn.x, vn.y, 9, 0, Math.PI * 2);
+                ctx.arc(vn.x, vn.y, 10, 0, Math.PI * 2);
                 ctx.fill();
                 ctx.strokeStyle = accent;
                 ctx.lineWidth = 1.6;
@@ -1593,16 +1617,32 @@ export const graphs = {
                 ctx.arc(vn.x, vn.y, 3.2, 0, Math.PI * 2);
                 ctx.fill();
 
-                // Label tag
+                // Hostname Label
                 ctx.fillStyle = palette.ink;
                 ctx.font = `700 10px ${palette.fontMono}`;
                 ctx.textAlign = 'center';
                 ctx.textBaseline = 'top';
-                ctx.fillText(v.label, vn.x, vn.y + 15);
+                ctx.fillText(v.label, vn.x, vn.y + ringR + 4);
+
+                // Status + Cert Pill Badge
+                const badgeText = v.certDays != null ? `${v.badge} · ${v.certDays}d` : v.badge;
+                ctx.font = `600 8.5px ${palette.fontMono}`;
+                const bw = ctx.measureText(badgeText).width + 8;
+                const by = vn.y + ringR + 17;
+
+                ctx.fillStyle = palette.surface;
+                ctx.strokeStyle = accent;
+                ctx.lineWidth = 1;
+                ctx.fillRect(vn.x - bw / 2, by, bw, 13);
+                ctx.strokeRect(vn.x - bw / 2, by, bw, 13);
+
+                ctx.fillStyle = accent;
+                ctx.textBaseline = 'middle';
+                ctx.fillText(badgeText, vn.x, by + 6.5);
             });
 
             // Central Nginx Core Hub
-            drawChamferBox(ctx, cx, cy, 86, 44, 8, palette.surface, palette.primary, palette.isDark ? palette.primary : null);
+            drawChamferBox(ctx, cx, cy, 88, 44, 8, palette.surface, palette.primary, palette.isDark ? palette.primary : null);
             ctx.fillStyle = palette.primary;
             ctx.font = `700 11px ${palette.fontMono}`;
             ctx.textAlign = 'center';
@@ -1617,7 +1657,7 @@ export const graphs = {
                 const v = hovered.item;
                 const msTxt = v.ms != null ? `${v.ms}ms` : 'ERR';
                 const certTxt = v.certDays != null ? ` | TLS:${v.certDays}d` : '';
-                const tip = `[${v.host.toUpperCase()}] ${v.state.toUpperCase()} | ${msTxt}${certTxt} -> ${v.targetIp}`;
+                const tip = `[${v.host.toUpperCase()}] ${v.badge} | ${msTxt}${certTxt} -> ${v.targetIp}`;
                 ctx.font = `600 10px ${palette.fontMono}`;
                 const tw = ctx.measureText(tip).width + 18;
                 const tx = Math.max(12, Math.min(width - tw - 12, cx - tw / 2));
@@ -1647,6 +1687,7 @@ export const graphs = {
         cleanup.update = (nextPayload) => {
             model = normalize(nextPayload);
         };
+        cleanup.resize = resize;
 
         return cleanup;
     },

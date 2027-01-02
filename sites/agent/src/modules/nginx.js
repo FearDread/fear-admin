@@ -33,6 +33,7 @@ export default function register(FEAR) {
         let ring = null;
         let vhostGraph = null;
         let vhostMeshGraph = null;
+        let topoMode = 'pipeline'; // 'pipeline' | 'mesh'
         let busy = false;
         let monitoring = false;
         let lastEvent = null;
@@ -68,6 +69,7 @@ export default function register(FEAR) {
             return res.data;
         };
 
+
         // ------------------------------------------------------------------ template
 
         const tile = (ic, label, key, cls) =>
@@ -98,12 +100,21 @@ export default function register(FEAR) {
           ${tile('shield', 'Certs expiring (14d)', 'certs', 'ng-warn')}
           ${tile('activity', 'Avg response', 'avg')}
         </div>
-        <div class="ng-row">
-          <section class="panel graph-card ng-vhosts"><h2>${icon('globe')} Vhost pipeline</h2>
-            <div class="graph-stage"><canvas id="vhost-net" class="graph-canvas" data-r="vhosts" role="img" aria-label="Traffic pipeline from nginx to each vhost and its DNS target"></canvas></div></section>
-          <section class="panel graph-card ng-vhosts"><h2>${icon('share-2')} Vhost orbital mesh</h2>
-            <div class="graph-stage"><canvas id="vhost-mesh" class="graph-canvas" data-r="vhostMesh" role="img" aria-label="Radial mesh of nginx hub, vhosts, and upstream DNS targets"></canvas></div></section>
-        </div>
+        <section class="panel graph-card ng-vhosts">
+          <div class="row-between graph-head">
+            <h2>${icon('globe')} Vhost topology</h2>
+            <div class="topo-tabs" role="tablist" aria-label="Topology view mode">
+              <button type="button" class="topo-tab is-active" data-topo="pipeline" role="tab" aria-selected="true">${icon('git-branch')} Pipeline</button>
+              <button type="button" class="topo-tab" data-topo="mesh" role="tab" aria-selected="false">${icon('share-2')} Orbital mesh</button>
+            </div>
+          </div>
+          <div class="graph-stage" data-r="stagePipeline">
+            <canvas id="vhost-net" class="graph-canvas" data-r="vhosts" role="img" aria-label="Traffic pipeline from nginx to each vhost and its DNS target"></canvas>
+          </div>
+          <div class="graph-stage hidden" data-r="stageMesh">
+            <canvas id="vhost-mesh" class="graph-canvas" data-r="vhostMesh" role="img" aria-label="Radial mesh of nginx hub, vhosts, and upstream DNS targets"></canvas>
+          </div>
+        </section>
         <div class="ng-row">
           <section class="panel"><h2>${icon('activity')} Response time</h2>
             <div class="ng-plot"><canvas data-r="line"></canvas>
@@ -220,6 +231,9 @@ export default function register(FEAR) {
             if (vhostGraph && typeof vhostGraph.update === 'function') {
                 vhostGraph.update(snap || { hosts: {} });
             }
+            if (vhostMeshGraph && typeof vhostMeshGraph.update === 'function') {
+                vhostMeshGraph.update(snap || { hosts: {} });
+            }
 
             const hasTrend = trend.length >= 2;
             r('lineEmpty').css('display', hasTrend ? 'none' : 'flex');
@@ -278,51 +292,90 @@ export default function register(FEAR) {
         };
 
         // ------------------------------------------------------------------ module
-
         const events = {
             'click .ng-act': (e) => { action($(e.currentTarget)); },
+            'click .topo-tab': (e) => {
+                const mode = $(e.currentTarget).data('topo');
+                if (!mode || mode === topoMode) return;
+                topoMode = mode;
+
+                view.el.find('.topo-tab').each(function () {
+                    const active = $(this).data('topo') === mode;
+                    $(this).toggleClass('is-active', active).attr('aria-selected', String(active));
+                });
+
+                r('stagePipeline').toggleClass('hidden', mode !== 'pipeline');
+                r('stageMesh').toggleClass('hidden', mode !== 'mesh');
+
+                if (mode === 'mesh' && vhostMeshGraph && typeof vhostMeshGraph.resize === 'function') {
+                    requestAnimationFrame(() => vhostMeshGraph.resize());
+                }
+            },
         };
 
         const mount = () => {
             view = sb.View({ el: '#view-nginx', template, events });
             mounted = true;
-            return view.render({}).then(() => new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(res)))).then(() => {
-                if (!mounted) return;
-                line = new LineChart(r('line')[0]);
-                ring = new Ring(r('ring')[0]);
-                vhostGraph = graphs.vhosts(
-                    (cache && cache.status && cache.status.snapshot) || { hosts: {} },
-                    {
-                        canvas: r('vhosts')[0],
-                        onSelect: (v) => {
-                            const $card = r('hosts').children().filter(function () {
-                                return $(this).data('host') === v.host;
-                            }).first();
-                            if ($card.length) $card[0].scrollIntoView({ behavior: 'smooth', block: 'center' });
-                        },
-                    }
-                );
 
-                ro = new ResizeObserver(() => requestAnimationFrame(redraw));
-                view.el.find('.ng-plot').each(function () { ro.observe(this); });
+            return view.render({})
+                .then(() => new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(res))))
+                .then(() => {
+                    if (!mounted) return;
 
-                if (cache) render(cache.status, cache.trend);
-                refresh();
-                poll = sb.interval(() => (document.hidden ? null : refresh()), POLL_MS);
-                poll.promise.catch(() => { });
-                if (pendingCheck) { pendingCheck = false; action(view.el.find('[data-a="check"]')); }
+                    line = new LineChart(r('line')[0]);
+                    ring = new Ring(r('ring')[0]);
+
+                    const selectHost = (v) => {
+                        const $card = r('hosts').children().filter(function () {
+                            return $(this).data('host') === v.host;
+                        }).first();
+                        if ($card.length) $card[0].scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    };
+
+                    vhostGraph = graphs.vhosts(
+                        (cache && cache.status && cache.status.snapshot) || { hosts: {} },
+                        { canvas: r('vhosts')[0], onSelect: selectHost }
+                    );
+
+                    vhostMeshGraph = graphs.vhostMesh(
+                        (cache && cache.status && cache.status.snapshot) || { hosts: {} },
+                        { canvas: r('vhostMesh')[0], onSelect: selectHost }
+                    );
+
+                    ro = new ResizeObserver(() => requestAnimationFrame(redraw));
+                    view.el.find('.ng-plot').each(function () { ro.observe(this); });
+
+                    if (cache) render(cache.status, cache.trend);
+
+                    refresh();
+
+                    poll = sb.interval(() => (document.hidden ? null : refresh()), POLL_MS);
+                    poll.promise.catch(() => { });
+
+                    if (pendingCheck) { pendingCheck = false; action(view.el.find('[data-a="check"]')); }
             });
         };
 
         const unmount = () => {
             if (!mounted) return;
             mounted = false;
+
             if (poll) poll.stop();
             if (line) line.destroy();
             if (ring) ring.destroy();
             if (vhostGraph) vhostGraph();
-            if (ro) ro.disconnect(); ro = null;
-            line = null; ring = null; vhostGraph = null; poll = null;
+            if (vhostMeshGraph) vhostMeshGraph();
+            if (ro) ro.disconnect();
+
+            ro = null;
+            line = null;
+            ring = null;
+            poll = null;
+
+            vhostGraph = null;
+            vhostMeshGraph = null;
+            topoMode = 'pipeline';
+
             view.destroy();
         };
 

@@ -3305,3 +3305,95 @@ input:disabled {
         animation-duration: 4s;
     }
 }
+
+/* --- Vhost Topology Card & Tabs --- */
+.graph-card .graph-head {
+    gap: 0.75rem;
+    margin-bottom: 0.75rem;
+    flex-wrap: wrap;
+}
+
+    .graph-card .graph-head h2 {
+        margin: 0;
+    }
+
+.topo-tabs {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.2rem;
+    border-radius: 0.5rem;
+    background: var(--color-sunken, #03060c);
+    border: 1px solid var(--color-line-strong, rgba(56, 189, 248, 0.24));
+}
+
+.topo-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.3rem 0.65rem;
+    border: 0;
+    border-radius: 0.35rem;
+    background: transparent;
+    color: var(--color-ink-2, #7dd3fc);
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: 0.75rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+    .topo-tab svg {
+        width: 0.85rem;
+        height: 0.85rem;
+    }
+
+    .topo-tab:hover {
+        color: var(--color-ink, #e2f1ff);
+    }
+
+    .topo-tab.is-active {
+        background: var(--color-surface-2, #111827);
+        color: var(--color-primary, #00f0ff);
+        box-shadow: 0 0 0 1px var(--color-primary, #00f0ff);
+    }
+
+.graph-stage {
+    position: relative;
+    width: 100%;
+    min-height: 360px;
+    border-radius: 0.5rem;
+    overflow: hidden;
+    border: 1px solid var(--color-line-strong, rgba(56, 189, 248, 0.24));
+    background: var(--color-sunken, #03060c);
+}
+
+    .graph-stage.hidden {
+        display: none;
+    }
+
+.graph-canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    min-height: inherit;
+}
+
+@media (max-width: 768px) {
+    .ng-row {
+        grid-template-columns: 1fr;
+    }
+
+    .graph-stage {
+        min-height: 300px;
+    }
+
+    .topo-tabs {
+        width: 100%;
+    }
+
+    .topo-tab {
+        flex: 1;
+        justify-content: center;
+    }
+}
