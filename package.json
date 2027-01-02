@@ -1,6 +1,6 @@
 {
   "name": "fear-admin",
-  "version": "3.0.0",
+  "version": "3.0.1",
   "description": "FEAR Framework - Full-stack Express API with React",
   "main": "backend/server.js",
   "scripts": {
