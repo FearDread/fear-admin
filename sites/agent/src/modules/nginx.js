@@ -32,6 +32,7 @@ export default function register(FEAR) {
         let line = null;
         let ring = null;
         let vhostGraph = null;
+        let vhostMeshGraph = null;
         let busy = false;
         let monitoring = false;
         let lastEvent = null;
@@ -97,7 +98,12 @@ export default function register(FEAR) {
           ${tile('shield', 'Certs expiring (14d)', 'certs', 'ng-warn')}
           ${tile('activity', 'Avg response', 'avg')}
         </div>
-
+        <div class="ng-row">
+          <section class="panel graph-card ng-vhosts"><h2>${icon('globe')} Vhost pipeline</h2>
+            <div class="graph-stage"><canvas id="vhost-net" class="graph-canvas" data-r="vhosts" role="img" aria-label="Traffic pipeline from nginx to each vhost and its DNS target"></canvas></div></section>
+          <section class="panel graph-card ng-vhosts"><h2>${icon('share-2')} Vhost orbital mesh</h2>
+            <div class="graph-stage"><canvas id="vhost-mesh" class="graph-canvas" data-r="vhostMesh" role="img" aria-label="Radial mesh of nginx hub, vhosts, and upstream DNS targets"></canvas></div></section>
+        </div>
         <div class="ng-row">
           <section class="panel"><h2>${icon('activity')} Response time</h2>
             <div class="ng-plot"><canvas data-r="line"></canvas>

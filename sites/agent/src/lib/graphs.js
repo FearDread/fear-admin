@@ -1310,4 +1310,345 @@ export const graphs = {
             canvas.removeEventListener('pointerleave', onLeave);
         };
     },
+
+    vhostMesh: (payload, options = {}) => {
+        const canvas = options.canvas || document.getElementById('vhost-mesh');
+        if (!canvas) {
+            const noop = () => { };
+            noop.update = () => { };
+            return noop;
+        }
+        const ctx = canvas.getContext('2d');
+        const onSelect = typeof options.onSelect === 'function' ? options.onSelect : null;
+
+        let palette = readPalette();
+        const stopTheme = observeTheme(() => {
+            palette = readPalette();
+        });
+
+        let width = 820;
+        let height = 380;
+        let rafId = 0;
+        let lastTs = performance.now();
+        let pulses = [];
+        let spawnAccum = [];
+        let hitBoxes = [];
+        let hovered = null;
+
+        const normalize = (input) => {
+            const hostsObj = (input && input.hosts) || input || {};
+            const targetsMap = new Map();
+
+            const hosts = Object.entries(hostsObj).map(([name, h]) => {
+                const probeOk = (p) => p && p.ok && p.status < 500;
+                const ok = !!(probeOk(h.http) && (!h.https || probeOk(h.https)));
+                const activeProbe = h.https && h.https.ok ? h.https : (h.http && h.http.ok ? h.http : null);
+                const ms = activeProbe ? activeProbe.ms : null;
+                const certDays = h.cert && h.cert.ok ? h.cert.daysLeft : null;
+                const targetIp = (h.dns && Array.isArray(h.dns.A) && h.dns.A[0]) || 'NO_A_REC';
+                const state = !ok ? 'down' : (certDays != null && certDays <= 14) || (ms != null && ms >= 400) ? 'warn' : 'ok';
+
+                if (!targetsMap.has(targetIp)) {
+                    targetsMap.set(targetIp, { id: targetIp, label: shortLabel(targetIp, 16), hosts: [] });
+                }
+                targetsMap.get(targetIp).hosts.push(name);
+
+                return {
+                    host: name,
+                    label: shortLabel(name, 18),
+                    targetIp,
+                    ms,
+                    certDays,
+                    state,
+                    raw: h,
+                };
+            });
+
+            return { hosts, targets: Array.from(targetsMap.values()) };
+        };
+
+        let model = normalize(payload);
+
+        function resize() {
+            const dpr = window.devicePixelRatio || 1;
+            const rect = canvas.getBoundingClientRect();
+            width = Math.max(300, rect.width || 820);
+            height = Math.max(280, rect.height || 380);
+            canvas.width = Math.round(width * dpr);
+            canvas.height = Math.round(height * dpr);
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+
+        resize();
+        const sizeWatch = new ResizeObserver(resize);
+        sizeWatch.observe(canvas);
+
+        const colorForState = (state) => {
+            if (state === 'down') return palette.bad;
+            if (state === 'warn') return palette.warn;
+            return palette.ok;
+        };
+
+        const onClick = (e) => {
+            if (!onSelect) return;
+            const r = canvas.getBoundingClientRect();
+            const mx = e.clientX - r.left;
+            const my = e.clientY - r.top;
+            const hit = hitBoxes.find((b) => Math.hypot(mx - b.cx, my - b.cy) <= b.r);
+            if (hit) onSelect(hit.item);
+        };
+
+        const onMove = (e) => {
+            const r = canvas.getBoundingClientRect();
+            const mx = e.clientX - r.left;
+            const my = e.clientY - r.top;
+            hovered = hitBoxes.find((b) => Math.hypot(mx - b.cx, my - b.cy) <= b.r) || null;
+            canvas.style.cursor = hovered && onSelect ? 'pointer' : 'default';
+        };
+
+        const onLeave = () => {
+            hovered = null;
+            canvas.style.cursor = 'default';
+        };
+
+        canvas.addEventListener('click', onClick);
+        canvas.addEventListener('pointermove', onMove);
+        canvas.addEventListener('pointerleave', onLeave);
+
+        function render(now = 0) {
+            const dt = Math.min(0.05, (now - lastTs) / 1000);
+            lastTs = now;
+
+            drawCyberBackdrop(ctx, width, height, palette, now);
+
+            const cx = width / 2;
+            const cy = height / 2;
+            const minDim = Math.min(width, height);
+            const innerR = minDim * 0.25;
+            const outerR = minDim * 0.41;
+
+            ctx.fillStyle = palette.ink3;
+            ctx.font = `600 10px ${palette.fontMono}`;
+            ctx.textAlign = 'left';
+            ctx.fillText(`TOPOLOGY.MESH // VHOSTS:${model.hosts.length} UPSTREAMS:${model.targets.length}`, 16, 20);
+
+            if (!model.hosts.length) {
+                ctx.fillStyle = palette.ink2;
+                ctx.font = `600 12px ${palette.fontMono}`;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('// AWAITING_VHOST_MESH_DATA...', cx, cy);
+                rafId = requestAnimationFrame(render);
+                return;
+            }
+
+            // Concentric orbital rings
+            ctx.save();
+            ctx.strokeStyle = palette.line;
+            ctx.setLineDash([3, 6]);
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.arc(cx, cy, innerR, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(cx, cy, outerR, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+
+            const slowDrift = now * 0.00012;
+
+            // Compute orbital positions for vhosts
+            const vhostNodes = model.hosts.map((h, i) => {
+                const angle = (i / model.hosts.length) * Math.PI * 2 - Math.PI / 2 + slowDrift;
+                return {
+                    item: h,
+                    angle,
+                    x: cx + Math.cos(angle) * innerR,
+                    y: cy + Math.sin(angle) * innerR,
+                };
+            });
+
+            // Compute outer positions for grouped DNS targets
+            const targetNodes = model.targets.map((t, i) => {
+                const linked = vhostNodes.filter((v) => v.item.targetIp === t.id);
+                const avgAngle = linked.length
+                    ? linked.reduce((acc, v) => acc + v.angle, 0) / linked.length
+                    : (i / model.targets.length) * Math.PI * 2;
+                return {
+                    target: t,
+                    x: cx + Math.cos(avgAngle) * outerR,
+                    y: cy + Math.sin(avgAngle) * outerR,
+                };
+            });
+            const targetById = new Map(targetNodes.map((t) => [t.target.id, t]));
+
+            hitBoxes = [];
+
+            // Links + packet spawning
+            vhostNodes.forEach((vn, idx) => {
+                const tn = targetById.get(vn.item.targetIp);
+                const isFocus = !hovered || hovered.item.host === vn.item.host;
+                const accent = colorForState(vn.item.state);
+
+                const ms = vn.item.ms != null ? vn.item.ms : 300;
+                const rate = Math.max(0.4, Math.min(2.5, 220 / Math.max(40, ms)));
+                spawnAccum[idx] = (spawnAccum[idx] || 0) + dt * rate;
+                if (spawnAccum[idx] >= 1 && vn.item.state !== 'down') {
+                    spawnAccum[idx] -= 1;
+                    pulses.push({
+                        idx,
+                        stage: 0,
+                        t: 0,
+                        speed: 0.75 + Math.min(1.1, 150 / Math.max(40, ms)),
+                        color: accent,
+                    });
+                }
+
+                // Core -> Vhost spoke
+                ctx.save();
+                ctx.strokeStyle = vn.item.state === 'down' ? palette.bad : palette.primary;
+                ctx.globalAlpha = isFocus ? 0.5 : 0.15;
+                ctx.lineWidth = isFocus ? 1.5 : 1;
+                ctx.beginPath();
+                ctx.moveTo(cx, cy);
+                ctx.lineTo(vn.x, vn.y);
+                ctx.stroke();
+
+                // Vhost -> DNS Target spoke
+                if (tn) {
+                    ctx.setLineDash([3, 3]);
+                    ctx.strokeStyle = palette.line;
+                    ctx.beginPath();
+                    ctx.moveTo(vn.x, vn.y);
+                    ctx.lineTo(tn.x, tn.y);
+                    ctx.stroke();
+                }
+                ctx.restore();
+            });
+
+            // Animate traveling packets
+            pulses = pulses.filter((p) => {
+                const vn = vhostNodes[p.idx];
+                if (!vn) return false;
+                const tn = targetById.get(vn.item.targetIp);
+                p.t += dt * p.speed;
+                if (p.t >= 1) {
+                    if (p.stage === 0 && tn) {
+                        p.stage = 1;
+                        p.t = 0;
+                    } else {
+                        return false;
+                    }
+                }
+                const from = p.stage === 0 ? { x: cx, y: cy } : { x: vn.x, y: vn.y };
+                const to = p.stage === 0 ? { x: vn.x, y: vn.y } : { x: tn.x, y: tn.y };
+                const px = from.x + (to.x - from.x) * p.t;
+                const py = from.y + (to.y - from.y) * p.t;
+                drawGlowingPacket(ctx, px, py, p.color, 2.8);
+                return true;
+            });
+
+            // Outer DNS Target Nodes
+            targetNodes.forEach((tn) => {
+                drawChamferBox(ctx, tn.x, tn.y, 108, 24, 5, palette.surface, palette.line);
+                ctx.fillStyle = palette.ink2;
+                ctx.font = `600 9px ${palette.fontMono}`;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(tn.target.label, tn.x, tn.y, 98);
+            });
+
+            // Inner Vhost Orbital Nodes
+            vhostNodes.forEach((vn) => {
+                const v = vn.item;
+                const accent = colorForState(v.state);
+                const isHov = hovered && hovered.item.host === v.host;
+
+                hitBoxes.push({ cx: vn.x, cy: vn.y, r: 18, item: v });
+
+                // Outer pulse ring
+                ctx.save();
+                ctx.strokeStyle = accent;
+                ctx.globalAlpha = isHov ? 0.9 : 0.4;
+                ctx.lineWidth = isHov ? 2 : 1.2;
+                ctx.beginPath();
+                ctx.arc(vn.x, vn.y, isHov ? 16 : 13, 0, Math.PI * 2);
+                ctx.stroke();
+
+                // Core node
+                ctx.shadowColor = accent;
+                ctx.shadowBlur = palette.isDark ? 10 : 0;
+                ctx.fillStyle = palette.surface;
+                ctx.beginPath();
+                ctx.arc(vn.x, vn.y, 9, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.strokeStyle = accent;
+                ctx.lineWidth = 1.6;
+                ctx.stroke();
+                ctx.restore();
+
+                // Center status dot
+                ctx.fillStyle = accent;
+                ctx.beginPath();
+                ctx.arc(vn.x, vn.y, 3.2, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Label tag
+                ctx.fillStyle = palette.ink;
+                ctx.font = `700 10px ${palette.fontMono}`;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'top';
+                ctx.fillText(v.label, vn.x, vn.y + 15);
+            });
+
+            // Central Nginx Core Hub
+            drawChamferBox(ctx, cx, cy, 86, 44, 8, palette.surface, palette.primary, palette.isDark ? palette.primary : null);
+            ctx.fillStyle = palette.primary;
+            ctx.font = `700 11px ${palette.fontMono}`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('NGINX::HUB', cx, cy - 6);
+            ctx.fillStyle = palette.ink2;
+            ctx.font = `9px ${palette.fontMono}`;
+            ctx.fillText(`${model.hosts.length} VHOSTS`, cx, cy + 8);
+
+            // Hover Tooltip
+            if (hovered) {
+                const v = hovered.item;
+                const msTxt = v.ms != null ? `${v.ms}ms` : 'ERR';
+                const certTxt = v.certDays != null ? ` | TLS:${v.certDays}d` : '';
+                const tip = `[${v.host.toUpperCase()}] ${v.state.toUpperCase()} | ${msTxt}${certTxt} -> ${v.targetIp}`;
+                ctx.font = `600 10px ${palette.fontMono}`;
+                const tw = ctx.measureText(tip).width + 18;
+                const tx = Math.max(12, Math.min(width - tw - 12, cx - tw / 2));
+                const ty = height - 34;
+
+                drawChamferBox(ctx, tx + tw / 2, ty + 11, tw, 22, 5, palette.surface, colorForState(v.state));
+                ctx.fillStyle = palette.ink;
+                ctx.textAlign = 'left';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(tip, tx + 9, ty + 11);
+            }
+
+            rafId = requestAnimationFrame(render);
+        }
+
+        rafId = requestAnimationFrame(render);
+
+        const cleanup = () => {
+            cancelAnimationFrame(rafId);
+            stopTheme();
+            sizeWatch.disconnect();
+            canvas.removeEventListener('click', onClick);
+            canvas.removeEventListener('pointermove', onMove);
+            canvas.removeEventListener('pointerleave', onLeave);
+        };
+
+        cleanup.update = (nextPayload) => {
+            model = normalize(nextPayload);
+        };
+
+        return cleanup;
+    },
+
 };
